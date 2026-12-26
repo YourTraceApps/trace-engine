@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	fyne.io/systray v1.12.2
 	github.com/grandcat/zeroconf v1.0.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tidwall/gjson v1.18.0
 	github.com/tidwall/sjson v1.2.5
