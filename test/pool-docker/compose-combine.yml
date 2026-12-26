@@ -1,0 +1,18 @@
+# Three Linux computers for ./combine2.sh, each reporting 1.2 GB of memory (MEMORY_GB), with the
+# combining helpers beside the gateway and tinymodel's model file (TINY_GGUF) in the models folder.
+# tiny:1b reports 50 MB, so it fits one computer: it is the model to fall back to.
+name: combine2
+x-computer: &computer
+  build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/arm64] }
+  platform: linux/arm64
+  networks: [office]
+  cpus: 3
+  environment: { TRACE_TEST_FLAGS: "1", MEMORY_GB: "1.2", MODELS: "tiny:1b", MODEL_GB: "0.05" }
+  volumes:
+    - ${TINY_GGUF:?set TINY_GGUF}:/models/blobs/sha256-48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201:ro
+services:
+  computer-a: { <<: *computer, hostname: computer-a }
+  computer-b: { <<: *computer, hostname: computer-b }
+  computer-c: { <<: *computer, hostname: computer-c }
+networks:
+  office: {}

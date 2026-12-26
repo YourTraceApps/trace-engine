@@ -1,0 +1,202 @@
+{
+ "initializing": false,
+ "preparation": {
+  "discovery": {
+   "complete": true,
+   "modelsFound": 1
+  },
+  "assessment": {
+   "complete": true,
+   "settledModels": 55,
+   "totalModels": 55
+  },
+  "measurement": {
+   "_tag": "Measured"
+  }
+ },
+ "models": [
+  {
+   "modelId": "hf:magnitudedev/NemoChonk-Nano-95B-A7B-Preview-GGUF/IQ2_XXS/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.gguf",
+   "legacyAliases": [
+    "mistral-5-nano-95b:gguf:iq2"
+   ],
+   "origin": {
+    "_tag": "Added",
+    "repository": "magnitudedev/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+    "commit": "b99721efdfe499cb2bd82ef70085ea26277194a2"
+   },
+   "explore": {
+    "groupId": "mistral-5-nano-95b",
+    "description": "Multimodal hybrid MoE model with Gated DeltaProduct linear attention, Sparse MQA, 1M context, and low active compute.",
+    "releaseDate": "2026-12-17",
+    "parameterization": {
+     "architecture": "mixtureOfExperts",
+     "totalParameters": 95200000000,
+     "activeParameters": 6700000000
+    },
+    "developer": {
+     "lab": "mistral",
+     "name": "Mistral AI",
+     "country": "FR"
+    },
+    "quant": {
+     "repository": "magnitudedev/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+     "revision": "b99721efdfe499cb2bd82ef70085ea26277194a2",
+     "path": "IQ2_XXS/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.gguf",
+     "name": "IQ2_XXS",
+     "downloadBytes": 33057800192
+    },
+    "projector": {
+     "path": "mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf",
+     "sizeBytes": 3339268096
+    },
+    "quantizationAware": false,
+    "intelligence": 62
+   },
+   "presentation": {
+    "displayName": "Mistral 5 Nano 95B",
+    "variantLabel": "IQ2",
+    "description": "Multimodal hybrid MoE model with Gated DeltaProduct linear attention, Sparse MQA, 1M context, and low active compute.",
+    "sourceLabel": "Hugging Face",
+    "variantOf": "hf:magnitudedev/NemoChonk-Nano-95B-A7B-Preview-GGUF/IQ2_XXS/NemoChonk-Nano-95B-A7B-Preview-IQ2_XXS.gguf",
+    "developer": {
+     "lab": "mistral",
+     "name": "Mistral AI",
+     "country": "FR"
+    },
+    "license": "mistral-5-ecosystem-open-weight-license",
+    "sourceUrls": [
+     "https://huggingface.co/magnitudedev/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+    ]
+   },
+   "drafterPending": true,
+   "drafterWithheld": false,
+   "drafterChoice": {
+    "_tag": "Auto"
+   },
+   "contextChoice": {
+    "_tag": "Auto"
+   },
+   "missingProjectorBytes": 3339268096,
+   "storageBytes": 33057800192,
+   "servingState": {
+    "_tag": "Assessed",
+    "metadata": {
+     "format": "gguf",
+     "architecture": "nemochonk",
+     "quantization": "IQ2_XXS - 2.0625 bpw",
+     "quantizationName": "2-bit",
+     "storageBytes": 33057800192,
+     "maximumContextLength": 1048576
+    },
+    "capabilities": {
+     "vision": true,
+     "tools": true,
+     "structuredOutput": true,
+     "reasoning": {
+      "supported": true,
+      "efforts": [
+       "none",
+       "low",
+       "high",
+       "max"
+      ],
+      "defaultEffort": "high"
+     }
+    },
+    "speculativeMethod": {
+     "_tag": "Mtp"
+    },
+    "assessment": {
+     "_tag": "Fits",
+     "profile": {
+      "contextLength": 1048576
+     },
+     "served": {
+      "contextLength": 1048576
+     },
+     "memory": {
+      "totalRequiredBytes": 26088507668,
+      "requiredSystemMemoryBytes": 26088507668,
+      "breakdown": {
+       "weightsBytes": 14913190404,
+       "contextBytes": 10854220152,
+       "overheadBytes": 321097112
+      }
+     },
+     "residency": {
+      "_tag": "Streamed",
+      "bank": {
+       "experts": 1024,
+       "slots": 192,
+       "floorSlots": 55,
+       "coldExperts": {
+        "_tag": "Disk"
+       }
+      },
+      "performance": {
+       "_tag": "Estimated",
+       "samples": [
+        {
+         "contextTokens": 25000,
+         "estimatedTokensPerSecond": 7.320868799706865
+        },
+        {
+         "contextTokens": 50000,
+         "estimatedTokensPerSecond": 7.2191600268803935
+        },
+        {
+         "contextTokens": 75000,
+         "estimatedTokensPerSecond": 7.120238607737676
+        },
+        {
+         "contextTokens": 1048576,
+         "estimatedTokensPerSecond": 4.642760591730806
+        }
+       ]
+      },
+      "floorPerformance": {
+       "_tag": "Estimated",
+       "samples": [
+        {
+         "contextTokens": 25000,
+         "estimatedTokensPerSecond": 5.039753841458922
+        },
+        {
+         "contextTokens": 50000,
+         "estimatedTokensPerSecond": 4.991343747403477
+        },
+        {
+         "contextTokens": 75000,
+         "estimatedTokensPerSecond": 4.9438548253999395
+        },
+        {
+         "contextTokens": 1048576,
+         "estimatedTokensPerSecond": 3.607299628707213
+        }
+       ]
+      }
+     },
+     "placement": {
+      "deviceBytes": 12416416316,
+      "hostBytes": 0,
+      "diskBytes": 20620247040,
+      "lookupDiskBytes": 0
+     }
+    }
+   },
+   "acquisitionState": {
+    "_tag": "Installing",
+    "progress": {
+     "stage": "downloading",
+     "completedBytes": 371510454,
+     "totalBytes": 33057800192,
+     "bytesPerSecond": 3423854
+    }
+   }
+  }
+ ],
+ "unsupported": [],
+ "hidden": [],
+ "warnings": []
+}

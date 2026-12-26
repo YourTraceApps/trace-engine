@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Trace Engine
+Comment=Let apps you approve use AI that runs on this computer
+Exec=traceengine
+Icon=trace-engine
+Terminal=false
+Categories=Utility;
+X-GNOME-Autostart-enabled=true

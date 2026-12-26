@@ -1,0 +1,34 @@
+name: stage5spike
+# Combining measurements (two Linux containers). Two CPU-only containers, no published ports.
+# SPIKE_DIR holds llama/llama-$LLAMA_TAG (the ubuntu-arm64 release tarball, unpacked; LLAMA_TAG
+# defaults to b12686, the pinned build), bin/ (rpctunnel, rpcbench and run1.sh built for
+# linux/arm64), dl-model/ and blobs/.
+services:
+  host:
+    build: .
+    image: stage5spike-base
+    platform: linux/arm64
+    hostname: host
+    cpus: 4
+    cap_add: [NET_ADMIN]
+    command: sleep infinity
+    networks: [spikenet]
+    volumes:
+      - ${SPIKE_DIR:?set SPIKE_DIR}/llama/llama-${LLAMA_TAG:-b12686}:/llama:ro
+      - ${SPIKE_DIR:?set SPIKE_DIR}/bin:/tools:ro
+      - ${SPIKE_DIR:?set SPIKE_DIR}/dl-model:/models:ro
+      - ${SPIKE_DIR:?set SPIKE_DIR}/blobs:/blobs:ro
+  worker:
+    image: stage5spike-base
+    platform: linux/arm64
+    hostname: worker
+    cpus: 4
+    cap_add: [NET_ADMIN]
+    command: sleep infinity
+    networks: [spikenet]
+    depends_on: [host]
+    volumes:
+      - ${SPIKE_DIR:?set SPIKE_DIR}/llama/llama-${LLAMA_TAG:-b12686}:/llama:ro
+      - ${SPIKE_DIR:?set SPIKE_DIR}/bin:/tools:ro
+networks:
+  spikenet: {}

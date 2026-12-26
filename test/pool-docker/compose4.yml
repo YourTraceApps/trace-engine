@@ -1,0 +1,24 @@
+# Four computers on one network for the larger-pool tests: ./pool4.sh, ./route4.sh,
+# ./rules4.sh, ./phones4.sh. rules4.sh sets MODEL_GB and MODELS_A..MODELS_D
+# (installed models).
+# The Intel computers run under Docker Desktop's x86 emulation on Apple silicon, which reports AVX2
+# but gets it wrong: golang.org/x/crypto/chacha20poly1305's own tests fail there, and so does opening
+# what another computer sealed with it.
+# GODEBUG=cpu.avx2=off keeps Go on its other code; on real Intel hardware nothing needs it.
+services:
+  office-a: { build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/arm64] }, platform: linux/arm64, hostname: office-a, networks: [office],
+    environment: { MODEL_GB: "${MODEL_GB:-}", MODELS: "${MODELS_A:-tiny:1b}" } }
+  office-b: { build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/amd64] }, platform: linux/amd64, hostname: office-b, networks: [office],
+    environment: { GODEBUG: "cpu.avx2=off", MODEL_GB: "${MODEL_GB:-}", MODELS: "${MODELS_B:-tiny:1b}" } }
+  office-c: { build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/arm64] }, platform: linux/arm64, hostname: office-c, networks: [office],
+    environment: { MODEL_GB: "${MODEL_GB:-}", MODELS: "${MODELS_C:-tiny:1b}" } }
+  office-d: { build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/amd64] }, platform: linux/amd64, hostname: office-d, networks: [office],
+    environment: { GODEBUG: "cpu.avx2=off", MODEL_GB: "${MODEL_GB:-}", MODELS: "${MODELS_D:-tiny:1b}" } }
+  # A fifth computer, started only with profile "business" (an edition's own tests use it).
+  office-e: { build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/arm64] }, platform: linux/arm64, hostname: office-e, networks: [office],
+    profiles: [business], environment: { MODEL_GB: "${MODEL_GB:-}", MODELS: "${MODELS_E:-tiny:1b}" } }
+  # A phone (phoneclient, no gateway), started only with profile "phones" (phones4.sh).
+  phone: { build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/arm64] }, platform: linux/arm64, hostname: phone, networks: [office],
+    profiles: [phones], command: ["sleep", "infinity"] }
+networks:
+  office: {}

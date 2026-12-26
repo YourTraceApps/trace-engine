@@ -1,0 +1,327 @@
+import AppKit
+import Foundation
+import Observation
+import ServiceManagement
+import TraceEngineCore
+import TraceEngineUI
+
+/// Starts the gateway (unless one is already running), polls it, and holds
+/// what the menu and the approval window show.
+@MainActor
+@Observable
+final class AppState {
+    let folder = StateFolder.standard
+    let client: AdminClient
+
+    private(set) var gatewayUp = false
+    private(set) var status: Status?
+    private(set) var apps: [ConnectedApp] = []
+    private(set) var models: [InstalledModel] = []
+    private(set) var mac: SystemInfo.Mac?
+    private(set) var engine = EngineState()
+    private(set) var pool: PoolState?
+    var settingsTab: SettingsTab = .general
+    var isStopped: Bool { stopped }
+    /// The user turned Trace Engine off with the switch.
+    private(set) var stopped = false
+    private(set) var pending: [PendingRequest] = []
+    /// Questions waiting to go to an online model.
+    private(set) var cloudPending: [CloudQuestion] = []
+    /// Online settings, for the menu's model list.
+    private(set) var cloud: CloudSettings?
+    private(set) var startError: String?
+
+    /// The gateway process this app started, if it started one.
+    private var process: Process?
+    private var pollTask: Task<Void, Never>?
+    private let approval = ApprovalPanel()
+    private let cloudPanel = CloudPanel()
+    let setup: SetupController
+    let modelsWindow: ModelsController
+    let downloads: Downloads
+    let tryWindow = TryController()
+    let computers: ComputersController
+
+    init() {
+        let client = AdminClient(folder: folder)
+        self.client = client
+        downloads = Downloads(client: client)
+        computers = ComputersController(client: client)
+        setup = SetupController(client: client, downloads: downloads)
+        modelsWindow = ModelsController(client: client, downloads: downloads)
+        setup.models = modelsWindow
+        approval.state = self
+        cloudPanel.state = self
+        modelsWindow.onChange = { [weak self] in Task { await self?.refresh() } }
+        downloads.onFinish = { [weak self] _ in Task { await self?.refresh(); await self?.modelsWindow.reload() } }
+    }
+
+    // MARK: Gateway process
+
+    /// The bundled gateway, or a path from TRACE_ENGINE_GATEWAYD for development.
+    private var gatewayBinary: URL? {
+        if let path = ProcessInfo.processInfo.environment["TRACE_ENGINE_GATEWAYD"] {
+            return URL(fileURLWithPath: path)
+        }
+        return Bundle.main.url(forAuxiliaryExecutable: "gatewayd")
+    }
+
+    /// Open at Login is on by default: turned on once, at first launch.
+    /// If the person turns it off later, it stays off.
+    private func applyLoginDefault() {
+        let key = "loginDefaultApplied"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        setOpensAtLogin(true)
+    }
+
+    func start() {
+        applyLoginDefault()
+        if !folder.gatewayRunning() {
+            launchGateway()
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2)) // let the gateway start
+            self?.downloads.resumeUnfinished()
+        }
+        if !setup.isDone {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1)) // let the gateway start
+                self?.setup.show()
+            }
+        }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func launchGateway() {
+        guard let binary = gatewayBinary else {
+            startError = "The gateway is missing from the app."
+            return
+        }
+        try? FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        let log = folder.url.appendingPathComponent("gateway.log")
+        if !FileManager.default.fileExists(atPath: log.path) {
+            FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
+        let p = Process()
+        p.executableURL = binary
+        if let handle = try? FileHandle(forWritingTo: log) {
+            handle.seekToEndOfFile()
+            p.standardOutput = handle
+            p.standardError = handle
+        }
+        do {
+            try p.run()
+            process = p
+            startError = nil
+        } catch {
+            startError = "The gateway could not start: \(error.localizedDescription)"
+        }
+    }
+
+    /// Stops the gateway if this app started it.
+    func stop() {
+        pollTask?.cancel()
+        guard let p = process, p.isRunning else { return }
+        p.terminate()
+        p.waitUntilExit()
+    }
+
+    // MARK: Polling
+
+    func refresh() async {
+        do {
+            async let s = client.status()
+            async let a = client.apps()
+            async let q = client.pending()
+            let (status, apps, pending) = try await (s, a, q)
+            self.status = status
+            self.models = status.ollama.ok ? ((try? await client.models()) ?? []) : []
+            if mac == nil { mac = (try? await client.system())?.system }
+            if let e = try? await client.engine() { engine = e }
+            self.apps = apps.filter { !$0.revoked }
+            self.pending = pending
+            self.cloudPending = (try? await client.cloudPending()) ?? []
+            self.cloud = try? await client.cloudSettings()
+            self.pool = try? await client.pool()
+            gatewayUp = true
+        } catch {
+            gatewayUp = false
+            pending = []
+            cloudPending = []
+        }
+        approval.update(pending.first)
+        // An app approval comes first; a question waits behind it.
+        cloudPanel.update(pending.isEmpty ? cloudPending.first : nil)
+    }
+
+    // MARK: Actions
+
+    func decide(_ request: PendingRequest, approve: Bool) {
+        Task {
+            if approve {
+                try? await client.approve(request.userCode)
+            } else {
+                try? await client.deny(request.userCode)
+            }
+            await refresh()
+        }
+    }
+
+    func chooseOnline(_ model: String) {
+        Task {
+            try? await client.setDefaultModel(model)
+            await refresh()
+            await modelsWindow.reload()
+        }
+    }
+
+    /// The model apps get, as General shows it: an online one by its service.
+    var modelInUseText: String {
+        if let chosen = status?.chosenModel, chosen.hasPrefix("cloud/") {
+            let parts = chosen.dropFirst(6).split(separator: "/", maxSplits: 1).map(String.init)
+            let acct = cloud?.accounts.first { $0.id == parts.first }
+            return "\(acct?.name ?? "Online") · \(parts.last ?? "") (online)"
+        }
+        if let chosen = status?.chosenModel, chosen.hasPrefix("bigger/") { return String(chosen.dropFirst(7)) }
+        return models.first(where: \.isDefault)?.name ?? status?.chosenModel ?? "None yet"
+    }
+
+    func decideCloud(_ question: CloudQuestion, send: Bool) {
+        Task {
+            try? await client.decideCloud(question.id, send: send)
+            await refresh()
+        }
+    }
+
+    // MARK: Open at login
+
+    /// Whether Trace Engine opens when you log in. Connected apps only work
+    /// while it runs, so this is on by default once setup finishes.
+    var opensAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+    private(set) var loginItemError: String?
+
+    func setOpensAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginItemError = nil
+        } catch {
+            loginItemError = "macOS didn't allow it. Check System Settings › General › Login Items."
+        }
+        loginTick += 1 // SMAppService is not observable; nudge the menu
+    }
+
+    /// Bumped to make the menu re-read opensAtLogin.
+    private(set) var loginTick = 0
+
+    func chooseModel(_ m: InstalledModel) {
+        Task {
+            try? await client.setDefaultModel(m.name)
+            await refresh()
+            await modelsWindow.reload()
+        }
+    }
+
+    /// Pauses or resumes taking work for the other computers.
+    func setSharingPaused(_ paused: Bool) {
+        Task {
+            if paused { try? await client.pauseSharing() } else { try? await client.resumeSharing() }
+            await refresh()
+        }
+    }
+
+    /// The switch in the menu: stops or starts the gateway. Apps get no
+    /// answer while it is off.
+    func setRunning(_ on: Bool) {
+        if on {
+            stopped = false
+            if !folder.gatewayRunning() { launchGateway() }
+        } else {
+            stopped = true
+            if let p = process, p.isRunning {
+                p.terminate()
+                p.waitUntilExit()
+            } else if let rf = folder.runFile(), folder.gatewayRunning() {
+                kill(rf.pid, SIGTERM)
+            }
+            process = nil
+            gatewayUp = false
+        }
+    }
+
+    func installEngine() {
+        Task { try? await client.installEngine(); await refresh() }
+    }
+
+    func remove(_ app: ConnectedApp) {
+        Task {
+            if let phone = app.id.dropPrefixIfPresent(Self.phonePrefix) {
+                try? await client.removePhone(phone)
+            } else {
+                try? await client.revoke(app.id)
+            }
+            await refresh()
+        }
+    }
+
+    private static let phonePrefix = "phone:"
+
+    /// Connected apps, with each paired phone or laptop as "Trace Chat · its
+    /// name": people look for Trace Chat here, not only under Computers.
+    var connectedApps: [ConnectedApp] {
+        let phones = (pool?.phones ?? []).map { p in
+            ConnectedApp(id: Self.phonePrefix + p.id, appName: "Trace Chat · \(p.name)", createdAt: p.addedAt ?? Date(),
+                         lastUsedAt: nil, revoked: false, usage: .init(requests: 0, promptTokens: 0, completionTokens: 0))
+        }
+        return apps + phones
+    }
+
+    // MARK: What the menu says
+
+    var menuContent: MenuContent {
+        let engine: MenuContent.Engine =
+            if stopped { .stopped }
+            else if let startError { .off(startError) }
+            else if gatewayUp { .on }
+            else { .starting }
+        var problem: String?
+        if gatewayUp, let status {
+            if !status.ollama.ok {
+                problem = status.ollama.message ?? "The AI engine isn't ready. Open Settings to set it up."
+            } else if models.isEmpty {
+                problem = "Download a model to get started."
+            }
+        }
+        var content = MenuContent(engine: engine, models: models, problem: problem, apps: connectedApps, pendingCount: pending.count)
+        _ = loginTick
+        content.opensAtLogin = opensAtLogin
+        if let job = downloads.job {
+            content.download = .init(model: job.model, percent: job.percent, status: job.status)
+        }
+        if let c = cloud, c.enabled {
+            content.online = c.accounts.filter(\.usable).compactMap { acct in
+                guard let m = acct.models.first else { return nil }
+                let model = "cloud/\(acct.id)/\(m)"
+                return .init(model: model, title: acct.name.isEmpty ? "Online" : acct.name,
+                             detail: m == "default" ? "its usual model" : m,
+                             inUse: status?.chosenModel == model, asks: !c.sendWithoutAsking)
+            }
+        }
+        if gatewayUp {
+            content.lastAnswer = pool?.lastAnswerLine(thisComputer: "This Mac")
+            content.fallbackNote = pool?.fallbackNote
+            if let pool, !pool.members.isEmpty { content.sharingPaused = pool.paused }
+        }
+        return content
+    }
+}
+
+private extension String {
+    func dropPrefixIfPresent(_ p: String) -> String? { hasPrefix(p) ? String(dropFirst(p.count)) : nil }
+}
