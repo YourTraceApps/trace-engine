@@ -1,0 +1,12 @@
+.DS_Store
+*.log
+/bin/
+/dist/
+build/
+.build/
+.swiftpm/
+*.xcuserstate
+.env
+__pycache__/
+.tools/
+.gstack/

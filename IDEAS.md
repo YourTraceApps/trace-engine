@@ -1,0 +1,50 @@
+# Good places to contribute
+
+The core of Trace Engine stays small: connect the computers you own, send
+each question to the right one, and spread jobs across them. The things
+below would make it more useful, and nobody is building them yet. Pick one,
+open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Small, good for a first change
+
+- **Try it on your hardware and say what happened.** Graphics cards from AMD
+  and Intel are found in `internal/models/gpu_cards*.go`, which has had
+  little use on real cards. Run `gatewayd status` and open an issue with the
+  card, the system and the line it printed.
+- **Speeds for more cards and chips.** The tables in
+  `internal/models/bandwidth.go`. Add where the figure comes from.
+- **More example jobs.** `kit/examples/jobs` has a photo shrinker. Others
+  that suit many files at once: converting, searching, checking, resizing.
+  A program in Rust or C would be welcome too.
+- **Tests for the server commands and card finding**: `internal/jobcmd` and
+  `internal/models/gpu_cards.go`.
+
+## Medium
+
+- **A jobs list in the apps.** See running jobs and stop them. The gateway
+  already answers (`docs/jobs.md`); the windows are in
+  `app/Sources/TraceEngineShell` and `internal/desktopui/web`.
+- **Jobs from Python and TypeScript.** Small helpers beside the ones in
+  `kit/`, over the requests in `docs/jobs.md`.
+- **Jobs that survive a restart.** `internal/jobs/keeper.go` keeps them in
+  memory today.
+- **Easier installs for servers.** A `.deb`, a container image, a Homebrew
+  formula. `packaging/server/install.sh` shows what each has to do.
+
+## Large: talk to us first
+
+- **Pictures.** `/v1/images/generations`, with
+  [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) as
+  a hidden helper on the computer best suited to it.
+- **Speech to text.** `/v1/audio/transcriptions`, the same way, with
+  [whisper.cpp](https://github.com/ggml-org/whisper.cpp).
+- **Always-on services.** Keep a program such as a database or an automation
+  tool running on one of your computers, and start it on another if that one
+  goes away. Its data has to move with it, which is the hard part.
+- **Container jobs.** Jobs are sealed WebAssembly programs today. Containers
+  would run almost anything, but need limits as firm as the ones in
+  `internal/jobs/box.go`, and their own switch.
+
+A helper program must be pinned to one release and checked against its
+SHA-256 before it runs, as `internal/llamacpp` does. Work for other
+computers always passes the owner's rules (`internal/rules`) first.

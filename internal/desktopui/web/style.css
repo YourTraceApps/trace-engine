@@ -1,0 +1,162 @@
+/* Trace Engine on Windows and Linux. Laid out like the Mac app, drawn to
+   fit each system: Segoe UI and the Windows 11 accent on Windows, the GNOME
+   look on Linux. Light and dark follow the system. */
+
+:root {
+  --bg: #f3f3f3;
+  --card: #ffffff;
+  --text: #1b1b1b;
+  --dim: #5f5f5f;
+  --faint: #8a8a8a;
+  --line: #e5e5e5;
+  --accent: #005fb8;
+  --accent-text: #ffffff;
+  --good: #0f7b0f;
+  --good-bg: #dff6dd;
+  --warn: #9d5d00;
+  --warn-bg: #fff4ce;
+  --danger: #c42b1c;
+  --radius: 8px;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+body[data-os="linux"] {
+  --bg: #fafafa;
+  --line: #e0e0e0;
+  --accent: #3584e4;
+  --good: #26a269;
+  --good-bg: #e2f5ea;
+  --radius: 12px;
+  --font: Cantarell, "Ubuntu", "Noto Sans", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root, body[data-os="linux"] {
+    --bg: #202020;
+    --card: #2b2b2b;
+    --text: #f2f2f2;
+    --dim: #c5c5c5;
+    --faint: #9a9a9a;
+    --line: #3a3a3a;
+    --accent: #4cc2ff;
+    --accent-text: #000000;
+    --good: #6ccb5f;
+    --good-bg: #213a20;
+    --warn: #fce100;
+    --warn-bg: #433519;
+  }
+  body[data-os="linux"] { --bg: #242424; --card: #303030; --accent: #78aeed; }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 var(--font);
+  -webkit-user-select: none;
+  user-select: none;
+  overflow: hidden;
+}
+input, textarea, .code, .selectable { -webkit-user-select: text; user-select: text; }
+
+.window { display: flex; flex-direction: column; height: 100vh; }
+.scroll { flex: 1; overflow-y: auto; padding: 0 24px 20px; }
+
+/* Header: the app icon, a title and one line, centred. */
+.hero { text-align: center; padding: 26px 24px 14px; }
+.hero img { width: 64px; height: 64px; }
+.hero h1 { font-size: 21px; font-weight: 600; margin: 10px 0 4px; }
+.hero p { margin: 0 auto; max-width: min(440px, 100%); color: var(--dim); }
+.window, .scroll, .group { min-width: 0; max-width: 100%; }
+body { overflow-x: hidden; }
+
+/* Groups of rows, like system settings. */
+.group-title { font-size: 13px; font-weight: 600; margin: 18px 4px 6px; }
+.group { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; min-height: 46px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .grow { flex: 1; min-width: 0; }
+.row .label { font-weight: 500; }
+.row .sub { font-size: 12px; color: var(--dim); }
+.row .value { color: var(--dim); }
+/* Rows that may run out of room at narrow widths: the buttons go under. */
+.row.wrap { flex-wrap: wrap; }
+.row.wrap .grow { flex-basis: 12em; }
+.note { font-size: 12px; color: var(--dim); margin: 6px 4px 0; }
+
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; margin-left: 6px; vertical-align: 1px; }
+.badge.good { color: var(--good); background: var(--good-bg); }
+.badge.plain { color: var(--dim); background: var(--line); }
+
+/* Buttons. */
+button {
+  font: inherit; font-size: 13px; color: var(--text);
+  background: var(--card); border: 1px solid var(--line); border-radius: calc(var(--radius) - 2px);
+  padding: 5px 14px; min-height: 30px; cursor: default;
+}
+button:hover:not(:disabled) { filter: brightness(0.97); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.danger { color: var(--danger); }
+button.link { background: none; border: none; color: var(--accent); padding: 0; min-height: 0; }
+button.icon { padding: 4px 8px; min-height: 0; color: var(--dim); }
+button:disabled { opacity: 0.45; }
+
+select, input[type="text"], textarea {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: calc(var(--radius) - 2px); padding: 6px 9px;
+}
+textarea { width: 100%; resize: none; }
+input[type="text"] { flex: 1; min-width: 0; }
+
+/* A switch. */
+.switch { position: relative; width: 40px; height: 22px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: var(--line); border-radius: 99px; transition: background .15s; }
+.switch span::after { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.switch input:checked + span { background: var(--accent); }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:disabled + span, select:disabled { opacity: 0.5; }
+
+/* Segmented choice. */
+.segmented { display: flex; background: var(--line); border-radius: calc(var(--radius) - 2px); padding: 2px; gap: 2px; }
+.segmented button { flex: 1; border: none; background: none; padding: 4px 6px; min-height: 26px; }
+.segmented button.on { background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+
+.progress { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
+.progress div { height: 100%; background: var(--accent); transition: width .3s; }
+
+details.advanced { margin-top: 18px; }
+details.advanced summary { font-weight: 600; font-size: 13px; padding: 4px; cursor: default; }
+details.advanced .inner { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.inline { display: flex; gap: 8px; align-items: center; }
+
+/* Bottom bar: step, Back, the main button. Same place on every step. */
+.footer { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--bg); }
+.footer .step { flex: 1; font-size: 12px; color: var(--dim); }
+
+/* Tabs at the top of Settings. */
+.tabs { display: flex; justify-content: center; gap: 4px; padding: 14px 16px 4px; }
+.tabs button { border: none; background: none; padding: 6px 16px; font-weight: 500; color: var(--dim); }
+.tabs button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+
+.code { font: 600 26px/1.2 ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; letter-spacing: 2px; text-align: center; padding: 14px; }
+.points { list-style: none; padding: 0; margin: 14px 4px; display: grid; gap: 6px; }
+.points li::before { content: "✓"; color: var(--good); font-weight: 700; margin-right: 8px; }
+.points li.no::before { content: "🔒"; margin-right: 6px; font-size: 12px; }
+
+.answer { white-space: pre-wrap; min-height: 60px; }
+.tile { width: 30px; height: 30px; border-radius: 7px; background: var(--line); color: var(--dim); display: grid; place-items: center; font-weight: 600; flex: none; }
+.muted { color: var(--dim); }
+.warn { color: var(--warn); }
+.spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Computers tab: dialogs over the page, and the list of waiting computers. */
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: grid; place-items: center; padding: 20px; }
+.dialog { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.25); }
+.dialog h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
+.pick { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: none; border-radius: 0; background: var(--card); padding: 9px 14px; }
+.pick + .pick { border-top: 1px solid var(--line); }
+.pick .grow { flex: 1; min-width: 0; }

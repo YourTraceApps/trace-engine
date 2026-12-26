@@ -1,0 +1,10 @@
+# The Windows build of the gateway (windows/arm64) under Wine on ARM Linux. Not a
+# real Windows PC: it tests the Windows build of the pairing code, not Windows'
+# own firewall or networking. (Docker Desktop's x86 emulator can't run Wine.)
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends wine curl jq ca-certificates && rm -rf /var/lib/apt/lists/*
+# mscoree/mshtml off: otherwise Wine waits on a Mono/Gecko install prompt nobody can see.
+ENV WINEDEBUG=-all WINEPREFIX=/wine WINEDLLOVERRIDES="mscoree,mshtml="
+RUN timeout 120 wineboot --init >/dev/null 2>&1; wineserver -k 2>/dev/null; true
+COPY bin/gatewayd-windows-arm64.exe /opt/gatewayd.exe
+CMD ["wine", "/opt/gatewayd.exe", "--listen", "127.0.0.1:47631", "--state-dir", "Z:\\state"]

@@ -1,0 +1,12 @@
+# Magnitude release that Trace Engine downloads when a person asks for bigger
+# models (internal/bigger). Pinned, and checked against these SHA-256 sums
+# before it is unpacked. Chosen 2026-12-23: published 2026-12-22. The sums are
+# GitHub's asset digests; darwin-arm64 was also hashed locally and matched.
+tag @magnitudedev/cli@0.3.50
+version 0.3.50
+49c1f907fe5784ad6d76c3f6469e5a50a95c4331b473f8a837cf18710833435c  magnitude-cli-only-darwin-arm64.tar.gz  143242284
+8345d0024019d6d7ba47cf59cdd769c83e0c47b45e2e6652e4e46d40cd8ff09f  magnitude-cli-only-darwin-x64.tar.gz  148090037
+00aedb0bdc9c31770d60e5f1ce190fa9a7794301ce838b348c9b213d43c7ee5c  magnitude-cli-only-linux-arm64-gnu.tar.gz  164170860
+602f119f17ed534896274a3d560e3aa35c4b2bccc006f05f37433040c6c5b3b0  magnitude-cli-only-linux-x64-gnu.tar.gz  163636611
+d68a5aa99f86dab42510603df4eb72e3341a9fa1b254c8a8f6c37453dccf0d70  magnitude-cli-only-windows-arm64-msvc.tar.gz  163841840
+cee8f7e252c63d52a6f3724cd813f949912f20f53ee502173bd995950b4d1b8c  magnitude-cli-only-windows-x64-msvc.tar.gz  170587813

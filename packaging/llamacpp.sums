@@ -1,0 +1,50 @@
+# llama.cpp release that Trace Engine ships next to Ollama, for running one
+# model on several computers together. Pinned, and every download is checked
+# against these SHA-256 sums before it is used (scripts/build-app.sh,
+# scripts/build-desktop.sh, and internal/llamacpp for the Windows CUDA copy,
+# which embeds this file).
+#
+# Chosen 2026-12-10: the newest release at least two weeks old (published
+# 2026-11-24T22:45:15Z) with macOS arm64, Windows Vulkan and CUDA builds and
+# a source tag. Sums are GitHub's published asset digests; the three assets
+# the builds download were also hashed locally and matched.
+tag b12686
+commit 82dd9704742e8514088914b61d61fbcd35d599ee
+e305476ba16e02db86625975945e069b7427618d5948a4033d6f5db90f7b1628  cudart-llama-b12686-bin-ubuntu-cuda-12.8-x64.tar.gz
+35f26a1c629dead1d628762cdb28cc81cdc17cc7b826eb32bfd80fc24c3ef298  cudart-llama-b12686-bin-ubuntu-cuda-13.5-arm64.tar.gz
+590ad5d9813e35baa3aa225995c77f15c3461389f68ccb8f3464f32afe31854b  cudart-llama-b12686-bin-ubuntu-cuda-13.5-x64.tar.gz
+8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6  cudart-llama-bin-win-cuda-12.4-x64.zip
+f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca  cudart-llama-bin-win-cuda-13.5-arm64.zip
+c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba  cudart-llama-bin-win-cuda-13.5-x64.zip
+188eb4f2703fce4c98b8a16d5e780dccec585cd5a4f7c9b430bc80058c8b3500  llama-b12686-bin-android-arm64-snapdragon.tar.gz
+31f37c554e7e35a36b1623ddf60e82a317d6fccb7d5cfa4406c8337d006e26a3  llama-b12686-bin-android-arm64.tar.gz
+77189f3245f36191f02ecf40f98a546eaf7485ae00459ce712513d4f790d27f4  llama-b12686-bin-linux-arm64-snapdragon.tar.gz
+845a33b288f1fa1926346a9fd6714bfa3e7ba1c149e78ab95907305b6112a3e8  llama-b12686-bin-macos-arm64.tar.gz
+80683324dbc5f6dc88f898fcda0066311ae75724e62e856b768c1f55a3b12d03  llama-b12686-bin-macos-x64.tar.gz
+6673f0ae69399669a2cc79d4c046c43e3bf8dd38ae041e979b8cce3d25642cbd  llama-b12686-bin-ubuntu-26.04-s390x.tar.gz
+414a9148bdc6fff0a9689c33a489e5854858ec6dcceae5c08de5abb324d0f862  llama-b12686-bin-ubuntu-arm64.tar.gz
+c93290852f3a711ddbc7d11e4a5ddfe05d8587e67b7fb6a04b1aa19cab9412ac  llama-b12686-bin-ubuntu-cuda-12.8-x64.tar.gz
+08be6b86c993488c2c4ec0d779f2bae259c022e5d027d10d989a18ea92bb9c74  llama-b12686-bin-ubuntu-cuda-13.5-arm64.tar.gz
+fcf74408f7154fc09e9b7623f0d5bb36bcfa9f6cab565dd7f9783982b9202f14  llama-b12686-bin-ubuntu-cuda-13.5-x64.tar.gz
+473fd09c1fef0b68728b6f738f5417118aed4ee8577a91c083ad4ce55339c68a  llama-b12686-bin-ubuntu-openvino-2026.4.1-x64.tar.gz
+74fe697db7f1794c95cc02ad01a64f440c5e7fa4cf55a1bebda0e064bc7942ca  llama-b12686-bin-ubuntu-rocm-10.0-x64.tar.gz
+71e9451ba412dec1e077582f446066d9090f38321c86cb1f16d24f99454b2859  llama-b12686-bin-ubuntu-s390x.tar.gz
+9c9139385681046ec750f1fbad07548d8cf80135a7813949222ed8d7213b0184  llama-b12686-bin-ubuntu-sycl-fp16-x64.tar.gz
+eab377602ef34d7134335991b21fb6cbdf308fed3c624ab382aa71cc5f26d4c0  llama-b12686-bin-ubuntu-sycl-fp32-x64.tar.gz
+f6be23f2fd3dd33dbd780c0664921a269fff7243ab510d983503bdc73e229ba1  llama-b12686-bin-ubuntu-vulkan-arm64.tar.gz
+9e34411000a80c49a5e645df9b82d1556fd8869a02275cb3ad267b6a81e34fa8  llama-b12686-bin-ubuntu-vulkan-x64.tar.gz
+2325b7c1b54180a91136abaf9ca1d009ac4b2c8a68eb9b4709d45ed4d47ff90d  llama-b12686-bin-ubuntu-x64.tar.gz
+51200882b5c1d13e968acb09fe3a81e895c30a923c8f1b7827f36e0498eb11e3  llama-b12686-bin-ubuntu-zdnn-s390x.tar.gz
+2ca96d0dfb0cc7c4f3c21df8552c7028a840c49403038c9b12276e38fc8bce6e  llama-b12686-bin-win-cpu-arm64.zip
+b4ce74b897e4f037736d50e01db5cb813b0195fdc8b502295f73da66d4304b3e  llama-b12686-bin-win-cpu-x64.zip
+7aeb4f0e9cb0dca334e2eb9bbf9f54422b5427286d27937c5e8592ada4841de2  llama-b12686-bin-win-cuda-12.4-x64.zip
+b498b197f6e65e5b254327438bc6c77d60d4ed593c3106261d502e5cb65e92ed  llama-b12686-bin-win-cuda-13.5-arm64.zip
+fafb5a751246eb795b49c02d6f2237516a970d96777c17b0d6faba22327df0fa  llama-b12686-bin-win-cuda-13.5-x64.zip
+4fedde53921772370b622d77896b4b0399fd6d7c82ac5a331cbbfc54a92b941d  llama-b12686-bin-win-opencl-adreno-arm64.zip
+b3db884009be627b102cfd0f48f72e6203ca851687daec75be7b0ce4fb2ecd6c  llama-b12686-bin-win-openvino-2026.4.1-x64.zip
+42997015446b1c61347b1c3b3231f988345e7840e66d463a3412364a7bfb93a0  llama-b12686-bin-win-rocm-10.0-x64.zip
+d8d58f1c982ecb142a2c464bc4bf4ed48dcfeec8333cfe84d9a7a6bc66e4e87d  llama-b12686-bin-win-sycl-x64.zip
+075264d6ee83909308fb033309896a81764c4e5018e815c1d954544519a0255d  llama-b12686-bin-win-vulkan-arm64.zip
+c6e65326dc4a529a1ba75ec66130bf493311b3c26ce0e07cf7529b927fb75529  llama-b12686-bin-win-vulkan-x64.zip
+c27cef1f208c37e364a50b81365816fb298617c6d30411c5fe8345cb03c0340d  llama-b12686-ui.tar.gz
+5126300a6cdf8d633bb387c3960867e7a59f6f984385f2ce994ae4161118eb37  llama-b12686-xcframework.zip

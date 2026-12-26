@@ -1,0 +1,25 @@
+# A Linux computer running the gateway and a stand-in model server (fakeollama), plus phoneclient (a
+# stand-in for the Trace Chat app, used by phones4.sh).
+# Built for whichever platform compose asks for.
+#
+# The combining helpers (llama-server, ggml-rpc-server) from the Linux bundle go in llama/ beside the
+# gateway, as the bundle has them, when the script that builds the image staged them in
+# bin/llama/<arch>/ (combine2.sh does; the other scripts leave the folder empty, so those computers
+# have no helpers). libvulkan1 is what they load at start (they find no graphics card here and run on
+# the processor). procps gives ps, which the gateway uses to find helpers an earlier run left running;
+# iproute2 gives ss, for combine2.sh's listening-ports check; sqlite3 lets a script read what
+# each computer's store holds.
+#
+# OLLAMA_MODELS is an Ollama-style models folder holding tinymodel's manifest. Its model file is
+# mounted by compose-combine.yml (combine2.sh); without it, tinymodel is not listed.
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends curl jq ca-certificates libvulkan1 iproute2 procps sqlite3 && rm -rf /var/lib/apt/lists/*
+ARG TARGETARCH
+COPY bin/gatewayd-linux-${TARGETARCH} /usr/local/bin/gatewayd
+COPY bin/fakeollama-linux-${TARGETARCH} /usr/local/bin/fakeollama
+COPY bin/phoneclient-linux-${TARGETARCH} /usr/local/bin/phoneclient
+COPY bin/llama/${TARGETARCH}/ /usr/local/bin/llama/
+ENV OLLAMA_MODELS=/models
+COPY tinymodel/manifest.json /models/manifests/registry.ollama.ai/library/tinymodel/latest
+COPY start.sh /usr/local/bin/start.sh
+CMD ["start.sh"]

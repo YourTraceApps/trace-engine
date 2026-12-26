@@ -1,0 +1,19 @@
+# Three computers on one network, as on an office Wi-Fi: run ./run.sh
+services:
+  linux-arm:
+    build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/arm64] }
+    platform: linux/arm64
+    hostname: linux-arm
+    networks: [office]
+  linux-intel:
+    build: { context: ., dockerfile: Dockerfile.linux, platforms: [linux/amd64] }
+    platform: linux/amd64
+    hostname: linux-intel
+    networks: [office]
+  windows:
+    build: { context: ., dockerfile: Dockerfile.windows, platforms: [linux/arm64] }
+    platform: linux/arm64
+    hostname: windows-pc
+    networks: [office]
+networks:
+  office: {}
