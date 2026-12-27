@@ -89,6 +89,8 @@ type State struct {
 	Pool      *adminclient.PoolState `json:"pool"`
 	// Jobs is the jobs given to this computer, newest first.
 	Jobs []adminclient.Job `json:"jobs"`
+	// Requests is what apps asked lately, newest first.
+	Requests []adminclient.Request `json:"requests"`
 	// Where is where each installed and recommended model would run, for
 	// the Models tab. Empty when the gateway cannot say.
 	Where []adminclient.ModelWhere `json:"where"`
@@ -147,6 +149,10 @@ func (b *Bridge) State() State {
 	s.Jobs = []adminclient.Job{}
 	if j, err := b.Client.Jobs(c); err == nil && j != nil {
 		s.Jobs = j
+	}
+	s.Requests = []adminclient.Request{}
+	if q, err := b.Client.Requests(c); err == nil && q != nil {
+		s.Requests = q
 	}
 	b.mu.Lock()
 	s.Approving = b.approve
@@ -266,6 +272,13 @@ func (b *Bridge) Pool() (adminclient.PoolState, error) {
 // not_on_battery, max_memory_pct.
 func (b *Bridge) SetRules(ch adminclient.RulesChange) error {
 	return words(b.do(func(c context.Context) error { return b.Client.SetRules(c, ch) }))
+}
+
+// ClearRequests forgets what apps asked lately.
+func (b *Bridge) ClearRequests() error {
+	c, cancel := ctx()
+	defer cancel()
+	return b.Client.ClearRequests(c)
 }
 
 // SetJobs says whether this computer runs jobs for the others.

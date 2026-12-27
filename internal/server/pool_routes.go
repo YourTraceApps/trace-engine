@@ -319,6 +319,20 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		}
 		change(w, body, nil)
 	})
+	// What apps asked lately, for the owner's own window.
+	mux.HandleFunc("GET /admin/requests", func(w http.ResponseWriter, r *http.Request) {
+		out := []recentRequest{}
+		if rt != nil {
+			out = rt.active.requests()
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
+	mux.HandleFunc("DELETE /admin/requests", func(w http.ResponseWriter, r *http.Request) {
+		if rt != nil {
+			rt.active.forget()
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /admin/pool/jobs", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"on": rt.jobs != nil && rt.jobs.on()})
 	})

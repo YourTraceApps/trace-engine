@@ -388,6 +388,31 @@ func (c *Client) Jobs(ctx context.Context) ([]Job, error) {
 	return out, err
 }
 
+// Request is a question an app asked lately. Hidden is set for a phone's,
+// whose words are not shown.
+type Request struct {
+	ID       int       `json:"id"`
+	App      string    `json:"app"`
+	At       time.Time `json:"at"`
+	Model    string    `json:"model"`
+	Question string    `json:"question"`
+	By       string    `json:"by"`
+	Times    int       `json:"times"`
+	Hidden   bool      `json:"hidden,omitempty"`
+}
+
+// Requests lists what apps asked lately, newest first.
+func (c *Client) Requests(ctx context.Context) ([]Request, error) {
+	var out []Request
+	err := c.call(ctx, http.MethodGet, "/admin/requests", nil, &out)
+	return out, err
+}
+
+// ClearRequests forgets them.
+func (c *Client) ClearRequests(ctx context.Context) error {
+	return c.call(ctx, http.MethodDelete, "/admin/requests", nil, nil)
+}
+
 // StopJob stops a job.
 func (c *Client) StopJob(ctx context.Context, id string) error {
 	return c.call(ctx, http.MethodDelete, "/admin/v1/jobs/"+url.PathEscape(id), nil, nil)

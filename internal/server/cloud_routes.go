@@ -30,7 +30,7 @@ const findChunk = 6000
 
 // cloudChat answers a request for a cloud/ model: scrub, ask the person,
 // send, put the details back.
-func cloudChat(cfg Config, w http.ResponseWriter, r *http.Request, body []byte, asked string) {
+func cloudChat(cfg Config, rt *router, w http.ResponseWriter, r *http.Request, body []byte, asked string) {
 	if cfg.Cloud == nil {
 		apierr.Write(w, http.StatusForbidden, "permission_error", "cloud_off",
 			"Online models are off in Trace Engine.")
@@ -120,6 +120,9 @@ func cloudChat(cfg Config, w http.ResponseWriter, r *http.Request, body []byte, 
 			apierr.Write(w, http.StatusBadGateway, "upstream_error", "cloud_error", "The online service said: "+err.Error())
 		}
 		return
+	}
+	if rt != nil {
+		rt.active.add(r.Context(), byOnline)
 	}
 	if err := cfg.Cloud.Log(entry); err != nil && cfg.Log != nil {
 		cfg.Log.Warn("could not write the cloud log", "err", err)

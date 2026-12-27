@@ -307,6 +307,19 @@ function biggerSection() {
   return `<div class="group-title">Bigger models</div><div class="group">${rows.join("")}</div>${b.error ? `<p class="note warn">${esc(b.error)}</p>` : ""}`;
 }
 
+// What apps asked lately. The words come from apps, so they are escaped.
+function requestsSection() {
+  const all = S.requests || [];
+  if (!all.length) return "";
+  const shown = ui.allRequests ? all : all.slice(0, 5);
+  return `<div class="group-title">Recent requests</div><div class="group">${shown.map((q) => `<div class="row"><div class="grow">
+      <details data-act="request" data-id="${Number(q.id)}" ${ui.openRequest === Number(q.id) ? "open" : ""}><summary class="label">${q.hidden ? "Asked from a phone" : esc(String(q.question || "No words, such as a picture").slice(0, 140))}</summary>
+        ${q.hidden ? `<div class="sub">What phones ask isn't shown.</div>` : `<div class="sub selectable" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(q.question)}</div>`}</details>
+      <div class="sub">${[esc(q.app), q.model === "default" ? "model in use" : esc(q.model), q.by === "Online" ? "answered online" : `answered by ${q.by === "This computer" ? "this computer" : esc(q.by)}`, q.times > 1 ? `${Number(q.times)} times` : ""].filter(Boolean).join(" · ")}</div></div></div>`).join("")}</div>
+    <div class="inline" style="margin-top:10px">${all.length > 5 ? `<button data-act="allRequests">${ui.allRequests ? "Show Fewer" : `Show All ${all.length}`}</button>` : ""}<button data-act="clearRequests">Clear</button></div>
+    <p class="note">Kept only until Trace Engine closes, and never saved.</p>`;
+}
+
 function tabModels() {
   if (!S.status?.ollama?.ok) {
     return `<div class="group-title">AI engine</div>` + engineCard() + biggerSection();
@@ -324,7 +337,7 @@ function tabModels() {
           `<option value="${esc(m.name)}" ${!bigger()?.in_use && m.name === cur?.name ? "selected" : ""}>${esc(tierLabel(m.name))}</option>`).join("")}</select>
       </div></div></div>
       <p class="note">${esc([bigger()?.in_use ? "" : note, "Apps get this one unless they ask for another."].filter(Boolean).join(" "))}</p>
-      <div class="group-title">On ${esc(here())}</div><div class="group">${ms.map((m) =>
+      ${requestsSection()}<div class="group-title">On ${esc(here())}</div><div class="group">${ms.map((m) =>
         `<div class="row"><div class="grow">${esc(m.name)}${whereLine(m.name) ? `<div class="sub">${whereLine(m.name)}</div>` : ""}</div><div class="value">${sizeOf(m.size_bytes)}</div>
           <button class="icon danger" title="Remove" data-act="deleteModel" data-name="${esc(m.name)}">Remove</button></div>`).join("")}</div>`;
   }
@@ -552,7 +565,7 @@ function tabJobs() {
     (answers.length ? `<div class="group-title">AI answers</div><div class="group">${answers.map((a) => `<div class="row"><div class="grow"><div class="label">${esc(a.app)}</div>
       ${jobPlaces({ pieces: total(a), where: (a.where || []).map((w) => ({ id: w.name === "This computer" ? "" : w.name, name: w.name, done: w.done })) })}</div>
       <span class="muted">${total(a)} ${total(a) === 1 ? "answer" : "answers"}</span></div>`).join("")}</div>
-      <p class="note">Since Trace Engine started. It counts answers and never keeps what was asked.</p>` : "") +
+      <p class="note">Since Trace Engine started. AI Models shows what was asked.</p>` : "") +
     `<div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
 }
 
@@ -878,6 +891,8 @@ const actions = {
   },
   refuseConnect: () => act(() => call("rejectJoin"), () => call("closeWindow")),
   closeWindow: () => call("closeWindow"),
+  allRequests() { ui.allRequests = !ui.allRequests; render(); },
+  clearRequests: () => act(() => call("clearRequests")),
   stopJob: (el) => act(() => call("stopJob", el.dataset.id)),
   resumeSharing: () => act(() => call("resumeSharing")),
   pauseSharing: () => act(() => call("pauseSharing")),
@@ -1045,6 +1060,10 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("toggle", (e) => {
+  if (e.target.dataset?.act === "request") {
+    const id = Number(e.target.dataset.id);
+    if (e.target.open) ui.openRequest = id; else if (ui.openRequest === id) ui.openRequest = 0;
+  }
   if (e.target.matches?.("details.advanced")) {
     ui.advancedOpen = e.target.open;
     if (ui.advancedOpen && !ui.results) runSearch();

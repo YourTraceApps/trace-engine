@@ -20,7 +20,8 @@ struct SettingsView: View {
                 .tabItem { Label("Activity", systemImage: "waveform.path.ecg") }
                 .tag(SettingsTab.activity)
             state.modelsWindow.embeddedView(engine: state.status == nil ? nil : AnyView(
-                EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })))
+                EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })),
+                requests: AnyView(RequestsSection(requests: state.requests, clear: { state.clearRequests() })))
                 .tabItem { Label("AI Models", systemImage: "cpu") }
                 .tag(SettingsTab.models)
             AppsTab(state: state)

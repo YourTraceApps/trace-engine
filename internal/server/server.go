@@ -193,7 +193,7 @@ func New(cfg Config) http.Handler {
 			r.Header.Del(pool.ForwardedHeader)
 			chat(cfg, forward, rt, w, r)
 		case r.Method == http.MethodPost && (r.URL.Path == "/v1/messages" || r.URL.Path == "/v1/responses"):
-			agentAPI(cfg, forward, w, r)
+			agentAPI(cfg, forward, rt, w, r)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/messages/count_tokens":
 			countTokens(w, r)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
@@ -287,6 +287,9 @@ func chat(cfg Config, forward http.Handler, rt *router, w http.ResponseWriter, r
 		asked = pool.CanonicalModel(asked)
 	}
 	forwarded := r.Header.Get(pool.ForwardedHeader) == "1"
+	if !forwarded {
+		r = withQuestion(r, body, model.Str)
+	}
 	r.Header.Del(pool.ForwardedHeader) // for the router only, never for Ollama
 	// Online models answer only for this computer's own apps and phones,
 	// never for a question another computer passed on: a personal plan
@@ -305,7 +308,7 @@ func chat(cfg Config, forward http.Handler, rt *router, w http.ResponseWriter, r
 				"Online models answer only on the computer that set them up.")
 			return
 		}
-		cloudChat(cfg, w, r, body, online)
+		cloudChat(cfg, rt, w, r, body, online)
 		return
 	}
 	if asked == DefaultAlias && !forwarded {
@@ -411,10 +414,14 @@ func localChat(cfg Config, rt *router) http.Handler {
 
 // agentAPI forwards Anthropic Messages (Claude Code) and OpenAI Responses
 // (Codex) requests, which Ollama answers itself. Only the model changes.
-func agentAPI(cfg Config, forward http.Handler, w http.ResponseWriter, r *http.Request) {
+func agentAPI(cfg Config, forward http.Handler, rt *router, w http.ResponseWriter, r *http.Request) {
 	body, ok := withModel(cfg, w, r, r.URL.Path == "/v1/messages")
 	if !ok {
 		return
+	}
+	if rt != nil {
+		r = withQuestion(r, body, gjson.GetBytes(body, "model").Str)
+		rt.answeredBy(r.Context(), thisComputer)
 	}
 	send(forward, w, r, body)
 }

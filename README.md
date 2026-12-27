@@ -133,7 +133,9 @@ trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
   web pages.
 - Your computers recognise each other by certificate and talk over an
   encrypted connection on your own network.
-- Prompts, answers and keys are never logged.
+- Prompts, answers and keys are never logged. The last 50 questions your apps
+  asked show under AI Models, in memory only, until you clear them or Trace
+  Engine closes.
 
 It controls the apps that connect through it. The model runtime underneath,
 [Ollama](https://ollama.com), has its own local port that other programs on

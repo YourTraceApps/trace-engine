@@ -134,8 +134,8 @@ final class ModelsController {
 
     /// The Models view, for embedding in setup and Settings. It is the same
     /// view as the window's, so the two cannot drift apart.
-    func embeddedView(engine: AnyView? = nil) -> some View {
-        ModelsRoot(controller: self, actions: makeActions(), engine: engine)
+    func embeddedView(engine: AnyView? = nil, requests: AnyView? = nil) -> some View {
+        ModelsRoot(controller: self, actions: makeActions(), engine: engine, requests: requests)
     }
 
     func show() {
@@ -291,7 +291,8 @@ struct ModelsRoot: View {
     let controller: ModelsController
     let actions: ModelsActions
     var engine: AnyView?
-    var body: some View { ModelsView(content: shown, actions: actions, engine: engine) }
+    var requests: AnyView?
+    var body: some View { ModelsView(content: shown, actions: actions, engine: engine, requests: requests) }
 
     /// File imports run here; downloads come from the shared Downloads.
     private var shown: ModelsContent {

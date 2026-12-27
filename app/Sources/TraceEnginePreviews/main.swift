@@ -169,6 +169,11 @@ MainActor.assumeIsolated {
         .init(id: "b", name: "Mac mini", running: 0, done: 24), .init(id: "c", name: "Studio PC", running: 0, done: 27), .init(id: "", name: "This Mac", running: 0, done: 9)])
     renderForm(TryView(model: "llama3.2:3b", problem: nil, answer: .init(model: "llama3.2:3b", reply: "The capital of Portugal is Lisbon.", by: "Mac mini"),
                        ask: { _ in .init(model: "", reply: "") }, openModels: {}, job: tried, took: 2.4), "try", size: NSSize(width: 480, height: 470))
+    let asked = [
+        RecentRequest(id: 4, app: "Study Notes", at: now, model: "gpt-oss:120b", question: "Turn these lecture notes into ten practice questions, with short answers.", by: "Home server"),
+        RecentRequest(id: 3, app: "Code Helper", at: now.addingTimeInterval(-240), model: "qwen3.8:27b", question: "Why does this function return nil when the list is empty?", by: "Studio PC", times: 6),
+        RecentRequest(id: 2, app: "Trace Chat · Sam", at: now.addingTimeInterval(-900), model: "default", question: "", by: "Mac mini", hidden: true)]
+    renderForm(ModelsView(content: models, actions: actions, requests: AnyView(RequestsSection(requests: asked, clear: {}))), "models-requests", size: NSSize(width: 580, height: 760))
     var spread = models
     spread.bigger = BiggerModels()
     spread.online = Array(models.online.prefix(1).map { var o = $0; o.inUse = nil; return o })

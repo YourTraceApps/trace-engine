@@ -108,6 +108,38 @@ public struct AppActivity: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// A question an app asked lately. Only ever in the gateway's memory.
+public struct RecentRequest: Decodable, Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let app: String
+    public let at: Date
+    public let model: String
+    public let question: String
+    public let by: String
+    /// How often it was asked in a row, as coding tools do for each step.
+    public let times: Int
+    /// True for a phone's question, whose words are not shown.
+    public let hidden: Bool
+
+    public init(id: Int, app: String, at: Date, model: String, question: String, by: String, times: Int = 1, hidden: Bool = false) {
+        self.id = id; self.app = app; self.at = at; self.model = model
+        self.question = question; self.by = by; self.times = times; self.hidden = hidden
+    }
+
+    enum CodingKeys: String, CodingKey { case id, app, at, model, question, by, times, hidden }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        app = try c.decode(String.self, forKey: .app)
+        at = try c.decode(Date.self, forKey: .at)
+        model = try c.decode(String.self, forKey: .model)
+        question = try c.decode(String.self, forKey: .question)
+        by = try c.decode(String.self, forKey: .by)
+        times = try c.decodeIfPresent(Int.self, forKey: .times) ?? 1
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+    }
+}
+
 /// A job given to this computer: a program run once for each input, spread
 /// across the person's computers.
 public struct Job: Decodable, Sendable, Equatable, Identifiable {
@@ -202,6 +234,13 @@ extension AdminClient {
     public func jobs() async throws -> [Job] {
         try gatewayDecoder().decode([Job].self, from: await call("GET", "/admin/v1/jobs"))
     }
+
+    /// What apps asked lately, newest first.
+    public func requests() async throws -> [RecentRequest] {
+        try gatewayDecoder().decode([RecentRequest].self, from: await call("GET", "/admin/requests"))
+    }
+
+    public func clearRequests() async throws { _ = try await call("DELETE", "/admin/requests") }
 
     /// Runs one of the jobs that come with Trace Engine on whichever
     /// computers are free, once for each input, and returns its id.

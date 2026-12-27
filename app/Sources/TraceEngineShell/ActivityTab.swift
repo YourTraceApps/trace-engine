@@ -41,7 +41,7 @@ struct ActivityTab: View {
                 } header: {
                     Text("AI answers")
                 } footer: {
-                    Text("Since Trace Engine started. It counts answers and never keeps what was asked.")
+                    Text("Since Trace Engine started. AI Models shows what was asked.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

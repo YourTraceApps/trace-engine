@@ -22,6 +22,8 @@ final class AppState {
     private(set) var pool: PoolState?
     /// Jobs given to this Mac, newest first.
     private(set) var jobList: [Job] = []
+    /// What apps asked lately, newest first.
+    private(set) var requests: [RecentRequest] = []
     var settingsTab: SettingsTab = .computers
     var isStopped: Bool { stopped }
     /// The user turned Trace Engine off with the switch.
@@ -157,6 +159,7 @@ final class AppState {
             self.cloud = try? await client.cloudSettings()
             self.pool = try? await client.pool()
             self.jobList = (try? await client.jobs()) ?? []
+            self.requests = (try? await client.requests()) ?? []
             gatewayUp = true
         } catch {
             gatewayUp = false
@@ -181,6 +184,10 @@ final class AppState {
 
     /// Sample jobs, for the preview tool.
     func sample(_ jobs: [Job], _ pool: PoolState, _ apps: [ConnectedApp]) { jobList = jobs; self.pool = pool; self.apps = apps }
+
+    func clearRequests() {
+        Task { try? await client.clearRequests(); await refresh() }
+    }
 
     func stopJob(_ job: Job) {
         Task { try? await client.stopJob(job.id); await refresh() }

@@ -24,7 +24,9 @@ reasonable time to fix a problem before you publish it.
 - A phone gets its own key after a code is confirmed on the computer, and
   any computer in the pool can remove it.
 - A computer's sharing rules are checked before a question's text is read.
-- Nothing passing through is logged.
+- Nothing passing through is logged. The last 50 questions from apps on this
+  computer are held in memory for its owner to see, and are gone when Trace
+  Engine closes. What phones ask isn't shown.
 
 ## What it does not protect
 
