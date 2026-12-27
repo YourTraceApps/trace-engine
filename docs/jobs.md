@@ -17,7 +17,7 @@ GOOS=wasip1 GOARCH=wasm go build -o thumbs.wasm ./kit/examples/jobs/thumbs
 gatewayd run thumbs.wasm --each photos/*.jpg --out small
 ```
 
-On Windows and Linux the desktop program is `traceengine`, and on a Linux server `trace-engine`; both take the same commands.
+On a Mac, `gatewayd` is at `/Applications/Trace Engine.app/Contents/MacOS/gatewayd`. On Windows and Linux the desktop program is `traceengine`, and on a Linux server `trace-engine`; both take the same commands.
 
 A program finds its input in `/in` and saves results in `/out`. In arguments after `--`, `{in}` is the input's path and `{out}` the results folder. Given no arguments, a program with an input gets those two.
 

@@ -322,6 +322,9 @@ final class AppState {
             }
         }
         var content = MenuContent(engine: engine, models: models, problem: problem, apps: connectedApps, pendingCount: pending.count)
+        // Asked for once, by having a model: from then on a missing one is news.
+        if !models.isEmpty { UserDefaults.standard.set(true, forKey: "usesAI") }
+        content.usesAI = UserDefaults.standard.bool(forKey: "usesAI")
         _ = loginTick
         content.opensAtLogin = opensAtLogin
         if let job = downloads.job {

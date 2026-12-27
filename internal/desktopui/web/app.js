@@ -204,7 +204,7 @@ function viewSetup() {
         ${d ? row("Still downloading", esc(d.model)) : ""}
         ${row("Find it in the tray", "The Trace loop icon")}
         ${row("Connect more computers", "Settings › Computers")}
-        ${row("Run a program on all of them", "Settings › Jobs")}
+        ${row("Share a job between them", "Settings › Jobs shows how")}
         ${row("Connect an app", "Use its Connect Trace button")}
       </div>`;
     primary = `<button class="primary" data-act="finish">Done</button>`;
@@ -471,7 +471,7 @@ function jobsSwitch(title, sub) {
 function computerMap(removable) {
   const p = pool();
   if (!p?.self) return "";
-  const num = (v) => Number(v) || 0;
+  const num = (v) => Number(v) || 0, space = (gb) => gb < 1000 ? `${Math.round(gb)} GB` : `${(gb / 1000).toFixed(gb < 10000 ? 1 : 0)} TB`;
   const pieces = {};
   for (const j of S.jobs || []) if (j.state === "running") for (const w of j.where || []) pieces[w.id] = (pieces[w.id] || 0) + num(w.running);
   const others = (p.members || []).map((m) => ({ id: m.id, name: m.name, s: m.status || {}, here: !!m.status && !m.status.away,
@@ -487,11 +487,12 @@ function computerMap(removable) {
         ${m.id && removable ? `<button class="x" data-act="removeComputer" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.name)}" title="Remove">×</button>` : ""}</div>
       <span>${[num(m.s.cores) ? `${num(m.s.cores)} cores` : "", num(m.s.memory_gb) >= 1 ? `${Math.round(num(m.s.memory_gb))} GB` : ""].filter(Boolean).join(" · ")}</span>
       <span title="${esc(m.s.graphics || "")}">${gpu}</span>
+      ${num(m.s.free_disk_gb) >= 1 ? `<span>${space(num(m.s.free_disk_gb))} free</span>` : ""}
       <span class="state">${n ? `Running ${n} ${n === 1 ? "piece" : "pieces"}` : busy ? "Answering" : m.state}</span></div>`;
   };
   const title = all.length === 1 ? "This computer" : here.length === all.length ? `${all.length} computers, working as one` : `${here.length} of ${all.length} computers here now`;
   return `<div class="group together"><div class="label">${title}</div>
-    <div class="stats">${stat(sum("cores"), "processor cores")}${sum("gpu_cores") ? stat(sum("gpu_cores"), "graphics cores") : ""}${stat(Math.round(sum("memory_gb")) + " GB", "memory")}${sum("graphics_gb") ? stat(sum("graphics_gb") + " GB", "on graphics cards") : ""}</div>
+    <div class="stats">${stat(sum("cores"), "processor cores")}${sum("gpu_cores") ? stat(sum("gpu_cores"), "graphics cores") : ""}${stat(Math.round(sum("memory_gb")) + " GB", "memory")}${sum("graphics_gb") ? stat(sum("graphics_gb") + " GB", "on graphics cards") : ""}${sum("free_disk_gb") >= 1 ? stat(space(sum("free_disk_gb")), "storage free") : ""}</div>
     <div class="map">${tile(all[0])}<div class="stem"></div><div class="branches">${others.length ? others.map(tile).join("")
       : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>`;
 }
@@ -779,7 +780,7 @@ function viewApprove() {
     <div class="hero"><h1>“${esc(p.app_name)}” wants to use Trace Engine</h1>
       <p>Unverified app. Check it shows the same code before you approve.</p></div>
     <div class="group"><div class="code selectable">${esc(p.user_code)}</div></div>
-    <ul class="points"><li>Can use the AI models on ${esc(here())}</li>
+    <ul class="points"><li>Can use your computers: their AI models now, and jobs if you allow them</li>
       <li class="no">Nothing it sends leaves your own computers</li>
       <li class="no">Can't see other apps' conversations</li></ul>
     ${p.replaces ? `<p class="note">${esc(p.app_name)} is already connected. Approving replaces that connection.</p>` : ""}

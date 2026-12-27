@@ -328,7 +328,7 @@ public struct TraceConnectButton<Label: View>: View {
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
         case .connected:
-            SwiftUI.Label("Connected · the AI runs on this Mac", systemImage: "checkmark.circle.fill")
+            SwiftUI.Label("Connected · runs on your own computers", systemImage: "checkmark.circle.fill")
                 .font(.caption)
                 .foregroundStyle(.green)
         case .failed(let message):

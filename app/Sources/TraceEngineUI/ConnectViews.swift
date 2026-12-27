@@ -50,7 +50,7 @@ public struct ConnectRequestView: View {
             ConnectArt(joined: step == .connected)
             switch step {
             case let .match(code):
-                words("“\(from)” wants to connect", "They'll share jobs and AI models, and each job runs sealed off from your files. Only connect if \(from) shows this code too.")
+                words("“\(from)” wants to connect", "Only connect a computer you own, and only if it shows this code too. They'll share jobs and AI questions, and each can add more of your computers.")
                 CodeBox(code)
                 HStack(spacing: 10) {
                     Button { answer(code, false) } label: { Text("Don't Connect").frame(maxWidth: .infinity) }

@@ -2,7 +2,8 @@
 
 The core of Trace Engine stays small: connect the computers you own, send
 each question to the right one, and spread jobs across them. The things
-below would make it more useful, and nobody is building them yet. Pick one,
+below would make it more useful, and nobody is building them yet
+([ROADMAP.md](ROADMAP.md) has what is being worked on). Pick one,
 open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Small, good for a first change
@@ -42,6 +43,8 @@ open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Always-on services.** Keep a program such as a database or an automation
   tool running on one of your computers, and start it on another if that one
   goes away. Its data has to move with it, which is the hard part.
+- **Another computer's disk.** Start with a button that opens its built-in
+  file sharing. Never move someone's only copy of a file.
 - **Container jobs.** Jobs are sealed WebAssembly programs today. Containers
   would run almost anything, but need limits as firm as the ones in
   `internal/jobs/box.go`, and their own switch.

@@ -33,8 +33,8 @@ TraceConnectButton(appName: "My App") { connection in
 That is all. It looks like a standard macOS button with the Trace loop,
 so it sits naturally beside your other buttons, in light and dark mode.
 The button opens Trace Engine if it is not running, shows the
-code while the user approves, then shows "Connected · the AI runs on this
-Mac". If Trace Engine isn't installed, it opens the download page and keeps
+code while the user approves, then shows "Connected · runs on your
+own computers". If Trace Engine isn't installed, it opens the download page and keeps
 waiting: once the person installs it, the button carries on by itself, with
 no second click. Errors appear under it in words the user can act on.
 
@@ -45,7 +45,7 @@ Make it yours:
 | Trace's own navy button, for a sign-in style screen | `.traceConnectStyle(.filled)` |
 | A quiet outline | `.traceConnectStyle(.outline)` |
 | Mark and words only, for a toolbar | `.traceConnectStyle(.compact)` |
-| Different words | `TraceConnectButton(appName:, title: "Use AI on this Mac") { … }` |
+| Different words | `TraceConnectButton(appName:, title: "Use my computers") { … }` |
 | "Reconnect" when you already hold a key | `TraceConnectButton(appName:, isConnected: true) { … }` |
 | Your own design entirely | `TraceConnectButton(appName:, onConnect:) { phase in … }` and draw each `TraceConnectPhase`: `.idle`, `.opening`, `.installing`, `.waiting(code:)`, `.connected`, `.failed(message:)` |
 | The Trace mark in your own views | `TraceMark().stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))` |

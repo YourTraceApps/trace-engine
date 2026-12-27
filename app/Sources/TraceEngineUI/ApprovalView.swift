@@ -37,7 +37,7 @@ public struct ApprovalView: View {
                 .textSelection(.enabled)
 
             VStack(alignment: .leading, spacing: 6) {
-                point("checkmark.circle.fill", .green, "Can use the AI models on this Mac")
+                point("checkmark.circle.fill", .green, "Can use your computers: their AI models now, and jobs if you allow them")
                 point("lock.fill", .secondary, "Stays on your own computers unless you approve a question for an online model")
                 point("eye.slash.fill", .secondary, "Can't see other apps' conversations")
             }

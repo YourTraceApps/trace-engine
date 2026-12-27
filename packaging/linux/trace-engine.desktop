@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Trace Engine
-Comment=Let apps you approve use AI that runs on this computer
+Comment=Connect the computers you own and use them as one
 Exec=traceengine
 Icon=trace-engine
 Terminal=false

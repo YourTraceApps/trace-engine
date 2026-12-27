@@ -27,6 +27,7 @@ public struct Together: Equatable, Sendable {
         /// The graphics card or chip, and its own memory if it has some.
         public var graphics: String
         public var graphicsGB: Int
+        public var freeDiskGB: Double
         public var state: String
         /// Pieces of jobs it is running, and questions it is answering.
         public var pieces = 0
@@ -47,11 +48,12 @@ public struct Together: Equatable, Sendable {
         for j in jobs where j.running { for p in j.places { pieces[p.id, default: 0] += p.running } }
         let me = pool.selfComputer
         machines = [Machine(id: "", name: thisName, kind: me.name, isThis: true, here: true, cores: me.cores, gpuCores: me.gpuCores, memoryGB: me.memoryGB,
-                            graphics: me.graphics, graphicsGB: me.graphicsGB, state: "Ready", pieces: pieces[""] ?? 0)]
+                            graphics: me.graphics, graphicsGB: me.graphicsGB, freeDiskGB: me.freeDiskGB, state: "Ready", pieces: pieces[""] ?? 0)]
         for m in pool.members {
             let s = m.status, here = s.map { !$0.away } ?? false
             machines.append(Machine(id: m.id, name: m.name, kind: m.name, isThis: false, here: here, cores: s?.cores ?? 0, gpuCores: s?.gpuCores ?? 0,
                                     memoryGB: s?.memoryGB ?? 0, graphics: s?.graphics ?? "", graphicsGB: s?.graphicsGB ?? 0,
+                                    freeDiskGB: s?.freeDiskGB ?? 0,
                                     state: s?.stateText ?? "Connecting", pieces: here ? pieces[m.id] ?? 0 : 0,
                                     answering: here && (s?.busy ?? 0) > 0))
         }
@@ -64,6 +66,13 @@ public struct Together: Equatable, Sendable {
     public var gpuCores: Int { here.reduce(0) { $0 + $1.gpuCores } }
     public var memoryGB: Double { here.reduce(0) { $0 + $1.memoryGB } }
     public var graphicsGB: Int { here.reduce(0) { $0 + $1.graphicsGB } }
+
+    public var freeDiskGB: Double { here.reduce(0) { $0 + $1.freeDiskGB } }
+
+    /// "410 GB" or "1.2 TB".
+    public static func space(_ gb: Double) -> String {
+        gb < 1000 ? "\(Int(gb.rounded())) GB" : String(format: gb < 10_000 ? "%.1f TB" : "%.0f TB", gb / 1000)
+    }
 
     /// "3 computers, working as one".
     public var title: String {

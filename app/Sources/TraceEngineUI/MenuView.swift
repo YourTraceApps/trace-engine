@@ -26,6 +26,9 @@ public struct MenuContent {
         }
     }
     public var download: Download?
+    /// This person has had a model here before, so one missing is a problem
+    /// to show. Until then AI models are only an offer.
+    public var usesAI = true
     public var opensAtLogin = false
     /// While working with other computers: which one answered last
     /// ("Last answer: …"), and the note when another model stands in.
@@ -85,6 +88,7 @@ public struct MenuActions {
     public var checkForUpdates: (() -> Void)?
     public var remove: (ConnectedApp) -> Void
     public var showComputers: () -> Void = {}
+    public var showJobs: () -> Void = {}
     public var setup: () -> Void
     public var quit: () -> Void
 
@@ -123,26 +127,9 @@ public struct MenuView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             separator
-            if let computers = content.computers {
-                sectionHeader("Your Computers")
-                MenuRow(action: actions.showComputers) {
-                    Image(systemName: "desktopcomputer")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 26, height: 26)
-                        .background(Color.accentColor.opacity(0.15), in: Circle())
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(computers.title)
-                        Text(computers.detail).font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                separator
-            }
-            sectionHeader("AI Model")
-            if let d = content.download { downloadRow(d) }
-            modelSection
-            poolLines
+            sectionHeader("Your Computers")
+            iconRow("desktopcomputer", content.computers?.title ?? "This Mac", content.computers?.detail ?? "Starting…", actions.showComputers)
+            iconRow("square.stack.3d.up", "Jobs", "Shared between your computers", actions.showJobs)
             if let paused = content.sharingPaused {
                 MenuRow(action: paused ? actions.resumeSharing : actions.pauseSharing) {
                     Text(paused ? "Resume Sharing" : "Pause Sharing for an Hour")
@@ -151,6 +138,11 @@ public struct MenuView: View {
             separator
             sectionHeader(content.pendingCount > 0 ? "Connected Apps · \(content.pendingCount) waiting" : "Connected Apps")
             appsSection
+            separator
+            sectionHeader("AI Models")
+            if let d = content.download { downloadRow(d) }
+            modelSection
+            poolLines
             separator
             if let tryIt = actions.tryIt {
                 MenuRow(action: tryIt) { Text("Try It…") }
@@ -226,8 +218,29 @@ public struct MenuView: View {
             .padding(.bottom, 3)
     }
 
+    private func iconRow(_ symbol: String, _ title: String, _ detail: String, _ action: @escaping () -> Void) -> some View {
+        MenuRow(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 26, height: 26)
+                .background(Color.accentColor.opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+    }
+
     @ViewBuilder private var modelSection: some View {
-        if let problem = content.problem {
+        if !content.usesAI, content.models.isEmpty, content.online.isEmpty, content.download == nil {
+            MenuRow(action: actions.getModels) {
+                Text("Set Up AI Models…")
+                Spacer()
+                Text("Optional").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        } else if let problem = content.problem {
             MenuRow(action: actions.getModels) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     .frame(width: 26, height: 26)

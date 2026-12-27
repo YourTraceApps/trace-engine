@@ -18,7 +18,9 @@ reasonable time to fix a problem before you publish it.
   window. Keys are stored hashed and can be revoked.
 - Computers in a pool recognise each other by pinned certificate, after the
   person confirms a matching code on both. They talk over TLS 1.3. The pool
-  port is open only while pairing or while the computer is in a pool.
+  port (47632) is open while the computer can be found on the network, which
+  is whenever the app is running unless **Let other computers find this
+  one** is off, and while it is in a pool.
 - A phone gets its own key after a code is confirmed on the computer, and
   any computer in the pool can remove it.
 - A computer's sharing rules are checked before a question's text is read.
@@ -36,8 +38,12 @@ reasonable time to fix a problem before you publish it.
 - **Online models.** Scrubbing personal details before a question goes
   online reduces what leaves the computer; it is not a guarantee, which is
   why each question is shown for approval first.
-- **Computers you pair are trusted with the questions sent to them.**
-  Pair only computers you own.
+- **Computers you connect are trusted.** They receive the questions and job
+  files sent to them, they can add more computers and phones to your group,
+  and they can change the AI model you share, which your computer may then
+  download. Jobs they send run sealed off from your files and the network.
+  Connect only computers you own, and turn off being found on networks you
+  don't trust.
 
 ## Supported versions
 

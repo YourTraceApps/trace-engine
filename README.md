@@ -10,7 +10,7 @@
 ![Works on Mac, Windows and Linux](https://img.shields.io/badge/works_on-Mac_·_Windows_·_Linux-5c7a63)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-b8743f)](IDEAS.md)
 
-[Get started](#get-started) · [Connect an app](#connect-an-app) · [How it works](docs/how-it-works.md) · [Contribute](IDEAS.md)
+[Get started](#get-started) · [Connect an app](#connect-an-app) · [How it works](docs/how-it-works.md) · [Roadmap](ROADMAP.md) · [Contribute](IDEAS.md)
 
 </div>
 
@@ -18,22 +18,24 @@
 
 <sub>The app's own screens, with example computers.</sub>
 
-Start something on your laptop and it runs on your Mac mini, your PC, or all
-of them at once. Connect your computers with a short code, and Trace Engine
-picks where each piece of work goes. You can always see where it ran, and you
-never have to choose.
+More computer, from the computers you already own. Connect a Mac mini, a PC or
+a Linux server with a short code. Jobs you start in Trace Engine, and
+questions from your apps, then run on whichever computer is free, or several
+at once. You can always see where each one ran.
+
+This is the first version. [The roadmap](ROADMAP.md) says where it's going
+next, starting with using whole apps on another computer.
 
 ## What it does
 
 | Feature | What you get |
 |---|---|
-| **Adds your computers together** | One picture of every processor core, graphics core and gigabyte you own, and what each computer is doing. |
-| **Shares out big jobs** | Drop in a folder of photos, or run a program of your own on many files. Every free computer takes some. Each job runs sealed off from your files and the network. |
+| **Adds your computers together** | One picture of the processors, graphics, memory and free storage you own, and what each computer is doing. |
+| **Shares out big jobs** | Drop in photos on a Mac, or run a program of your own on many files from any computer. Every free computer takes some. Each job runs sealed off from your files and the network. |
 | **Runs AI models** | Recommends one for your memory, and sends each question to the best computer that's free. |
 | **Runs bigger models** | Up to four computers can hold one model between them. One computer can also use its storage to run a model larger than its memory. |
-| **Respects whoever is using a computer** | Each one keeps its own rules, and by default helps only while nobody is using it. |
+| **Respects whoever is using a computer** | Each one keeps its own rules. To begin with, a laptop helps only while it's plugged in and nobody is using it, and a desktop helps at any time. |
 | **Connects your apps** | An app asks once and you approve it. It gets its own key, which you can take away. |
-| **Pairs phones and laptops** | Scan a code with Trace Chat and ask from anywhere on your network. |
 | **Works with coding tools** | Speaks the chat completions, messages and responses APIs. |
 | **Reaches online models, if you choose** | Off until you add your own key. Personal details are swapped out, and you see each question before it goes. |
 
@@ -82,6 +84,20 @@ You need [Go 1.26](https://go.dev/dl/) or later.
 A computer can be found only while its app is open, and only if you leave
 **Let other computers find this one** on.
 
+## Ways to set it up
+
+Start with the first one. The rest are changes you can make at any time.
+
+| You want | Do this |
+|---|---|
+| **The simple setup:** two computers helping each other | Install it on both and press **Connect**. Nothing else to choose. |
+| A Mac mini or PC that does the heavy work | Leave it on. Desktops help at any time unless you change that. |
+| A Linux server with no screen | Run `trace-engine join`, then `trace-engine share always`. |
+| A computer that helps only when you're away from it | Turn on **Only when I'm not using it** in **Settings › Computers**. |
+| Jobs and no AI | Choose **Not Now** when setup offers AI models. |
+| AI on your strongest computer, for all of them | Download the model there, and choose it on the others in **Settings › AI Models**. |
+| Your own apps to use it | Add the Connect Trace button, below. |
+
 ## Connect an app
 
 An app shows a short code, Trace Engine shows the same one, and you approve
@@ -98,12 +114,17 @@ and the same steps in Python and TypeScript.
 
 ## Run a job
 
-Open **Jobs**, drop in some photos, and smaller copies land in your Downloads
+On a Mac, open **Settings › Jobs**, drop in some photos, and smaller copies land in your Downloads
 folder. Trace Engine shares the photos between whichever computers are free.
 
 ![A job of 2,400 photos shared between four computers](docs/images/jobs.png)
 
 It also runs programs of your own, built for WebAssembly, once for each file.
+On Windows and Linux, jobs start from the command line:
+
+```sh
+trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
+```
 
 [More about jobs](docs/jobs.md)
 
@@ -123,6 +144,7 @@ protected, and how to report a problem privately.
 ## Contributing
 
 Help is welcome, whether that's code or trying it on your hardware.
+[ROADMAP.md](ROADMAP.md) says what's next,
 [IDEAS.md](IDEAS.md) lists good places to start, small to large, and
 [CONTRIBUTING.md](CONTRIBUTING.md) covers building, testing and where things
 are.

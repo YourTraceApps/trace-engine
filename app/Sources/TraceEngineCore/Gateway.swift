@@ -335,13 +335,16 @@ public struct PoolState: Decodable, Sendable, Equatable {
         public let graphics: String
         public let graphicsGB: Int
         public let gpuCores: Int
+        /// Free storage; 0 from an older build.
+        public let freeDiskGB: Double
         public init(id: String, name: String, hardware: String? = nil, memoryGB: Double = 0, cores: Int = 0,
-                    graphics: String = "", graphicsGB: Int = 0, gpuCores: Int = 0) {
+                    graphics: String = "", graphicsGB: Int = 0, gpuCores: Int = 0, freeDiskGB: Double = 0) {
+            self.freeDiskGB = freeDiskGB
             self.graphics = graphics; self.graphicsGB = graphicsGB; self.gpuCores = gpuCores
             self.id = id; self.name = name; self.hardware = hardware; self.memoryGB = memoryGB; self.cores = cores
         }
         enum CodingKeys: String, CodingKey {
-            case id, name, hardware, cores, graphics, memoryGB = "memory_gb", graphicsGB = "graphics_gb", gpuCores = "gpu_cores"
+            case id, name, hardware, cores, graphics, memoryGB = "memory_gb", graphicsGB = "graphics_gb", gpuCores = "gpu_cores", freeDiskGB = "free_disk_gb"
         }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -353,6 +356,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
             graphics = try c.decodeIfPresent(String.self, forKey: .graphics) ?? ""
             graphicsGB = try c.decodeIfPresent(Int.self, forKey: .graphicsGB) ?? 0
             gpuCores = try c.decodeIfPresent(Int.self, forKey: .gpuCores) ?? 0
+            freeDiskGB = try c.decodeIfPresent(Double.self, forKey: .freeDiskGB) ?? 0
         }
     }
 
@@ -368,6 +372,8 @@ public struct PoolState: Decodable, Sendable, Equatable {
         public let graphics: String
         public let graphicsGB: Int
         public let gpuCores: Int
+        /// Free storage; 0 from an older build.
+        public let freeDiskGB: Double
         /// What the computer brings, in words: "32 GB of memory · Apple M4".
         public let hardware: String
         /// Why the computer isn't taking work, as the gateway's code
@@ -385,7 +391,8 @@ public struct PoolState: Decodable, Sendable, Equatable {
         }
         public init(away: Bool, busy: Int, models: [String] = [], memoryGB: Double = 0, gpu: Bool = false,
                     why: String = "", sharing: Bool? = nil, fetching: Fetching? = nil, hardware: String = "", cores: Int = 0,
-                    graphics: String = "", graphicsGB: Int = 0, gpuCores: Int = 0) {
+                    graphics: String = "", graphicsGB: Int = 0, gpuCores: Int = 0, freeDiskGB: Double = 0) {
+            self.freeDiskGB = freeDiskGB
             self.cores = cores
             self.graphics = graphics; self.graphicsGB = graphicsGB; self.gpuCores = gpuCores
             self.away = away; self.busy = busy; self.models = models; self.memoryGB = memoryGB; self.gpu = gpu
@@ -393,7 +400,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
         }
         enum CodingKeys: String, CodingKey { 
             case away, busy, models, gpu, why, sharing, fetching, hardware, cores, graphics, memoryGB = "memory_gb",
-                 graphicsGB = "graphics_gb", gpuCores = "gpu_cores"
+                 graphicsGB = "graphics_gb", gpuCores = "gpu_cores", freeDiskGB = "free_disk_gb"
         }
 
         /// What the Computers tab says next to the computer: its reason
@@ -429,6 +436,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
             graphics = try c.decodeIfPresent(String.self, forKey: .graphics) ?? ""
             graphicsGB = try c.decodeIfPresent(Int.self, forKey: .graphicsGB) ?? 0
             gpuCores = try c.decodeIfPresent(Int.self, forKey: .gpuCores) ?? 0
+            freeDiskGB = try c.decodeIfPresent(Double.self, forKey: .freeDiskGB) ?? 0
             cores = try c.decodeIfPresent(Int.self, forKey: .cores) ?? 0
             hardware = try c.decodeIfPresent(String.self, forKey: .hardware) ?? ""
             why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""

@@ -51,6 +51,8 @@ type poolStatusView struct {
 	Graphics   string `json:"graphics"`
 	GraphicsGB int    `json:"graphics_gb"`
 	GPUCores   int    `json:"gpu_cores"`
+	// FreeDiskGB is the free space on the disk that holds its models.
+	FreeDiskGB float64 `json:"free_disk_gb"`
 	// Hardware is what the computer brings, as hardwareLine says it.
 	Hardware string `json:"hardware"`
 	// Sharing and Why are the member's verdict under its own rules: why is
@@ -74,6 +76,7 @@ func statusView(ms pool.MemberStatus) *poolStatusView {
 		v.Graphics, v.GraphicsGB = ms.Status.Graphics, max(0, min(ms.Status.GraphicsGB, 4096))
 	}
 	v.GPUCores = max(0, min(ms.Status.GPUCores, 4096))
+	v.FreeDiskGB = math.Max(0, math.Min(ms.Status.FreeDiskGB, 1e6))
 	for _, m := range ms.Status.Models {
 		if validModel(m.Name) {
 			v.Models = append(v.Models, m.Name)
@@ -272,7 +275,8 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		reply := map[string]any{
 			"self": map[string]any{"id": id, "name": name, "hardware": hardware,
 				"memory_gb": memoryGB(cfg, thisSystem), "cores": runtime.NumCPU(),
-				"graphics": card, "graphics_gb": cardGB, "gpu_cores": thisSystem().GPUCores},
+				"graphics": card, "graphics_gb": cardGB, "gpu_cores": thisSystem().GPUCores,
+				"free_disk_gb": cfg.FreeDisk()},
 			"members":       members,
 			"phones":        phoneViews,
 			"phone_pairing": phonePairing,

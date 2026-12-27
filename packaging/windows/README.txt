@@ -4,7 +4,8 @@ Trace Engine for Windows
    zip also works, but extracted is better: Windows keeps it.)
 2. Double-click TraceEngine.exe. Windows may say it protected your PC,
    because this copy isn't signed yet: click "More info", then "Run anyway".
-3. Setup opens. Follow it: it sets up the AI engine and recommends a model.
+3. Setup opens. Follow it: it finds your other computers.
+   AI models are optional.
 4. Trace Engine then lives in the system tray, by the clock (it may be
    under the ^ arrow). Right-click the icon for Try It, Settings and more.
 

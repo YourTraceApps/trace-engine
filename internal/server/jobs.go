@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	// jobsKey is this computer's own switch: run jobs for the others. Off
-	// until its owner turns it on.
+	// jobsKey is this computer's own switch: run jobs for the others.
+	// Connecting two computers turns it on, unless its owner has chosen.
 	jobsKey = "jobs.run"
 	// maxJobSlots bounds how many pieces one computer runs at once.
 	maxJobSlots = 16

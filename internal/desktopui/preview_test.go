@@ -29,7 +29,7 @@ const MOCK = {gateway_up:true, os:"%OS%", version:"0.1.0", open_at_login:true, s
   {name:"bigger/mistral-5-nano-95b",title:"Mistral 5 Nano 95B",size_bytes:33.1e9,words_per_second:5,license:"other",license_url:"https://example.com",installed:false}]},
  download:{active:true,model:"gemma4:12b",percent:42,status:"Downloading"},
  jobs:[{id:"j1",name:"thumbs",state:"running",pieces:120,done:42,failed:0,seconds_left:170,computers:["Studio PC","Laptop"]},{id:"j2",name:"resize",state:"done",pieces:30,done:30,failed:0,computers:["Studio PC"]}],
- pool:{findable:true,jobs:true,self:{id:"s",name:"Studio PC",memory_gb:32,cores:16,graphics:"NVIDIA GeForce RTX 3060",graphics_gb:12},members:[{id:"m1",name:"Laptop <b>of Sam</b>",addr:"",added_at:now,status:{away:false,busy:1,models:["qwen3.8:27b"],memory_gb:16,cores:8,graphics:"Apple M2",gpu_cores:8,gpu:true,sharing:false,why:"in_use",fetching:{model:"gemma4:12b",percent:40}}}],
+ pool:{findable:true,jobs:true,self:{id:"s",name:"Studio PC",memory_gb:32,cores:16,graphics:"NVIDIA GeForce RTX 3060",graphics_gb:12,free_disk_gb:820},members:[{id:"m1",name:"Laptop <b>of Sam</b>",addr:"",added_at:now,status:{away:false,busy:1,models:["qwen3.8:27b"],memory_gb:16,cores:8,graphics:"Apple M2",gpu_cores:8,free_disk_gb:410,gpu:true,sharing:false,why:"in_use",fetching:{model:"gemma4:12b",percent:40}}}],
   rules:{share:true,only_idle:true,not_on_battery:true,max_memory_pct:75,paused_until:null}, sharing_now:{ok:false,why:"in_use"}, laptop:true, idle_known:true,
   last_answer:{by:"Laptop <b>of Sam</b>",at:now}, fallback:{asked:"qwen3.8:27b",using:"gemma4:12b"},
   join:{open:location.pathname.includes("connect"),asked:true,code:"W3P-HKT",from_name:"MacBook Air",joined:false,confirmed:false,until:null},

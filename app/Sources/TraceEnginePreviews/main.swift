@@ -46,6 +46,8 @@ MainActor.assumeIsolated {
     render(menu(on), "menu-on")
     render(menu(on, open: true), "menu-models-open")
     render(menu(empty), "menu-empty")
+    var fresh = down; fresh.usesAI = false; fresh.apps = []; fresh.pendingCount = 0
+    render(menu(fresh), "menu-no-ai")
     render(menu(down), "menu-ollama-down")
     render(menu(off), "menu-off")
     render(menu(on).environment(\.colorScheme, .dark), "menu-dark")
@@ -146,11 +148,11 @@ MainActor.assumeIsolated {
     renderForm(ModelsView(content: models, actions: actions), "models-online", size: NSSize(width: 580, height: 900))
     renderForm(OnlineEditView(online: models.online[1], offers: { _ in ["gpt-5.5", "gpt-5.5-mini", "gpt-5", "gpt-4.1", "o4"] },
                               save: { _, _ in nil }, done: {}), "online-edit", size: NSSize(width: 460, height: 560))
-    let alone = PoolState(selfComputer: .init(id: "a", name: "MacBook Air", hardware: "32 GB of memory · Apple M4", memoryGB: 32, cores: 10, graphics: "Apple M4", gpuCores: 10),
+    let alone = PoolState(selfComputer: .init(id: "a", name: "MacBook Air", hardware: "32 GB of memory · Apple M4", memoryGB: 32, cores: 10, graphics: "Apple M4", gpuCores: 10, freeDiskGB: 312),
                           members: [], join: .init())
     let group = PoolState(selfComputer: alone.selfComputer, members: [
-        .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, hardware: "24 GB of memory · Apple M4 Pro", cores: 12, graphics: "Apple M4 Pro", gpuCores: 16)),
-        .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 1, memoryGB: 32, sharing: true, cores: 16, graphics: "GeForce RTX 3060", graphicsGB: 12)),
+        .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, hardware: "24 GB of memory · Apple M4 Pro", cores: 12, graphics: "Apple M4 Pro", gpuCores: 16, freeDiskGB: 1640)),
+        .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 1, memoryGB: 32, sharing: true, cores: 16, graphics: "GeForce RTX 3060", graphicsGB: 12, freeDiskGB: 820)),
     ], join: .init(), jobs: true)
     let jobs = [Job(id: "1", name: "Holiday photos", state: "running", pieces: 1200, done: 812, secondsLeft: 48,
                     computers: ["Mac mini", "Studio PC", "This Mac"],
@@ -185,9 +187,9 @@ MainActor.assumeIsolated {
         print("wrote \(name).png")
     }
     let home = PoolState(selfComputer: alone.selfComputer, members: [
-        .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, cores: 12, graphics: "Apple M4 Pro", gpuCores: 16)),
-        .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 0, memoryGB: 64, sharing: true, cores: 16, graphics: "GeForce RTX 4070", graphicsGB: 12)),
-        .init(id: "e", name: "Home server", status: .init(away: false, busy: 1, memoryGB: 128, sharing: true, cores: 32, graphics: "Radeon RX 7900 XTX", graphicsGB: 24)),
+        .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, cores: 12, graphics: "Apple M4 Pro", gpuCores: 16, freeDiskGB: 1640)),
+        .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 0, memoryGB: 64, sharing: true, cores: 16, graphics: "GeForce RTX 4070", graphicsGB: 12, freeDiskGB: 820)),
+        .init(id: "e", name: "Home server", status: .init(away: false, busy: 1, memoryGB: 128, sharing: true, cores: 32, graphics: "Radeon RX 7900 XTX", graphicsGB: 24, freeDiskGB: 7300)),
     ], join: .init(), jobs: true)
     let big = [Job(id: "9", name: "2,400 holiday photos", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
         .init(id: "e", name: "Home server", running: 0, done: 702), .init(id: "b", name: "Mac mini", running: 6, done: 318),

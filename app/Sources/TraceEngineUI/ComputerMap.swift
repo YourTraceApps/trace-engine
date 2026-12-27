@@ -12,7 +12,7 @@ public struct ComputerMap: View {
         self.together = together; self.remove = remove
     }
 
-    private static let tile = CGSize(width: 164, height: 104)
+    private static let tile = CGSize(width: 164, height: 120)
     private static let gap: CGFloat = 12, drop: CGFloat = 40
     private var others: [Together.Machine] { together.machines.filter { !$0.isThis } }
     private var rows: Int { max(1, (others.count + 2) / 3) }
@@ -27,6 +27,7 @@ public struct ComputerMap: View {
                     if together.gpuCores > 0 { stat("\(together.gpuCores)", "graphics cores") }
                     stat("\(Int(together.memoryGB.rounded())) GB", "memory")
                     if together.graphicsGB > 0 { stat("\(together.graphicsGB) GB", "on graphics cards") }
+                    if together.freeDiskGB >= 1 { stat(Together.space(together.freeDiskGB), "storage free") }
                 }
             }
             GeometryReader { g in
@@ -46,7 +47,7 @@ public struct ComputerMap: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(value).font(.system(size: 24, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(value).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,6 +127,7 @@ private struct MachineTile: View {
             }
             Text(line(machine.cores > 0 ? "\(machine.cores) cores" : "", machine.memoryGB >= 1 ? "\(Int(machine.memoryGB.rounded())) GB" : ""))
             Text(graphics).lineLimit(1).truncationMode(.tail).help(machine.graphics)
+            if machine.freeDiskGB >= 1 { Text("\(Together.space(machine.freeDiskGB)) free") }
             Spacer(minLength: 0)
             HStack(spacing: 5) {
                 Circle().fill(machine.working ? Color.accentColor : machine.here && machine.state.hasPrefix("Ready") ? Theme.good : Theme.faint).frame(width: 6, height: 6)

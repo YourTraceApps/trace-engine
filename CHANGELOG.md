@@ -14,4 +14,4 @@ The first public version.
 - Run your own programs across your computers, each sealed off.
 - Use several online services, named and ordered your way (Mac).
 - Use a Linux server with no screen, from the command line.
-- Pair phones and laptops with Trace Chat.
+- See the free storage on each computer.
