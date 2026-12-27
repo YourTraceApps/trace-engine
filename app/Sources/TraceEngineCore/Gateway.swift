@@ -329,8 +329,30 @@ public struct PoolState: Decodable, Sendable, Equatable {
         public let name: String
         /// What this computer brings, in words; nil from an older gateway.
         public let hardware: String?
-        public init(id: String, name: String, hardware: String? = nil) {
-            self.id = id; self.name = name; self.hardware = hardware
+        public let memoryGB: Double
+        public let cores: Int
+        /// The graphics card or chip, its own memory and its cores, where known.
+        public let graphics: String
+        public let graphicsGB: Int
+        public let gpuCores: Int
+        public init(id: String, name: String, hardware: String? = nil, memoryGB: Double = 0, cores: Int = 0,
+                    graphics: String = "", graphicsGB: Int = 0, gpuCores: Int = 0) {
+            self.graphics = graphics; self.graphicsGB = graphicsGB; self.gpuCores = gpuCores
+            self.id = id; self.name = name; self.hardware = hardware; self.memoryGB = memoryGB; self.cores = cores
+        }
+        enum CodingKeys: String, CodingKey {
+            case id, name, hardware, cores, graphics, memoryGB = "memory_gb", graphicsGB = "graphics_gb", gpuCores = "gpu_cores"
+        }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            hardware = try c.decodeIfPresent(String.self, forKey: .hardware)
+            memoryGB = try c.decodeIfPresent(Double.self, forKey: .memoryGB) ?? 0
+            cores = try c.decodeIfPresent(Int.self, forKey: .cores) ?? 0
+            graphics = try c.decodeIfPresent(String.self, forKey: .graphics) ?? ""
+            graphicsGB = try c.decodeIfPresent(Int.self, forKey: .graphicsGB) ?? 0
+            gpuCores = try c.decodeIfPresent(Int.self, forKey: .gpuCores) ?? 0
         }
     }
 
@@ -340,7 +362,12 @@ public struct PoolState: Decodable, Sendable, Equatable {
         public let busy: Int
         public let models: [String]
         public let memoryGB: Double
+        /// Processor cores; 0 from an older build.
+        public let cores: Int
         public let gpu: Bool
+        public let graphics: String
+        public let graphicsGB: Int
+        public let gpuCores: Int
         /// What the computer brings, in words: "32 GB of memory · Apple M4".
         public let hardware: String
         /// Why the computer isn't taking work, as the gateway's code
@@ -357,11 +384,17 @@ public struct PoolState: Decodable, Sendable, Equatable {
             public init(model: String, percent: Double) { self.model = model; self.percent = percent }
         }
         public init(away: Bool, busy: Int, models: [String] = [], memoryGB: Double = 0, gpu: Bool = false,
-                    why: String = "", sharing: Bool? = nil, fetching: Fetching? = nil, hardware: String = "") {
+                    why: String = "", sharing: Bool? = nil, fetching: Fetching? = nil, hardware: String = "", cores: Int = 0,
+                    graphics: String = "", graphicsGB: Int = 0, gpuCores: Int = 0) {
+            self.cores = cores
+            self.graphics = graphics; self.graphicsGB = graphicsGB; self.gpuCores = gpuCores
             self.away = away; self.busy = busy; self.models = models; self.memoryGB = memoryGB; self.gpu = gpu
             self.why = why; self.sharing = sharing; self.fetching = fetching; self.hardware = hardware
         }
-        enum CodingKeys: String, CodingKey { case away, busy, models, gpu, why, sharing, fetching, hardware, memoryGB = "memory_gb" }
+        enum CodingKeys: String, CodingKey { 
+            case away, busy, models, gpu, why, sharing, fetching, hardware, cores, graphics, memoryGB = "memory_gb",
+                 graphicsGB = "graphics_gb", gpuCores = "gpu_cores"
+        }
 
         /// What the Computers tab says next to the computer: its reason
         /// when it has a known one, else Ready (Answering while busy) if
@@ -393,6 +426,10 @@ public struct PoolState: Decodable, Sendable, Equatable {
             models = try c.decodeIfPresent([String].self, forKey: .models) ?? []
             memoryGB = try c.decodeIfPresent(Double.self, forKey: .memoryGB) ?? 0
             gpu = try c.decodeIfPresent(Bool.self, forKey: .gpu) ?? false
+            graphics = try c.decodeIfPresent(String.self, forKey: .graphics) ?? ""
+            graphicsGB = try c.decodeIfPresent(Int.self, forKey: .graphicsGB) ?? 0
+            gpuCores = try c.decodeIfPresent(Int.self, forKey: .gpuCores) ?? 0
+            cores = try c.decodeIfPresent(Int.self, forKey: .cores) ?? 0
             hardware = try c.decodeIfPresent(String.self, forKey: .hardware) ?? ""
             why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
             sharing = try c.decodeIfPresent(Bool.self, forKey: .sharing)
@@ -495,16 +532,19 @@ public struct PoolState: Decodable, Sendable, Equatable {
         /// unjoined.
         public let expected: Bool
         public let error: String
+        /// True when another computer opened it by asking to connect.
+        public let asked: Bool
 
         public init(open: Bool = false, code: String = "", fromName: String = "", joined: Bool = false,
-                    confirmed: Bool = false, until: Date? = nil, expected: Bool = false, error: String = "") {
+                    confirmed: Bool = false, until: Date? = nil, expected: Bool = false, error: String = "", asked: Bool = false) {
+            self.asked = asked
             self.open = open; self.code = code; self.fromName = fromName
             self.joined = joined; self.confirmed = confirmed; self.until = until
             self.expected = expected; self.error = error
         }
 
         enum CodingKeys: String, CodingKey {
-            case open, code, joined, confirmed, until, expected, error, fromName = "from_name"
+            case open, code, joined, confirmed, until, expected, error, asked, fromName = "from_name"
         }
 
         public init(from decoder: Decoder) throws {
@@ -516,6 +556,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
             confirmed = try c.decodeIfPresent(Bool.self, forKey: .confirmed) ?? false
             until = try c.decodeIfPresent(Date.self, forKey: .until)
             expected = try c.decodeIfPresent(Bool.self, forKey: .expected) ?? false
+            asked = try c.decodeIfPresent(Bool.self, forKey: .asked) ?? false
             error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
         }
     }
@@ -600,6 +641,9 @@ public struct PoolState: Decodable, Sendable, Equatable {
     public let idleKnown: Bool
     /// Whether this computer runs jobs for the others.
     public let jobs: Bool
+    /// Whether other computers on the network can find this one while the
+    /// app is open.
+    public let findable: Bool
     /// The gateway's whole answer, as it came: an edition built on this
     /// app reads the fields it added there (set by AdminClient.pool).
     public var reply: Data?
@@ -608,7 +652,8 @@ public struct PoolState: Decodable, Sendable, Equatable {
                 phones: [Phone] = [], phonePairing: PhonePairing = PhonePairing(),
                 lastAnswer: Answer? = nil, fallback: Fallback? = nil,
                 rules: Rules = Rules(), sharingNow: SharingNow = SharingNow(),
-                laptop: Bool = false, idleKnown: Bool = true, jobs: Bool = false, reply: Data? = nil) {
+                laptop: Bool = false, idleKnown: Bool = true, jobs: Bool = false, findable: Bool = true, reply: Data? = nil) {
+        self.findable = findable
         self.selfComputer = selfComputer; self.members = members; self.join = join
         self.phones = phones; self.phonePairing = phonePairing
         self.lastAnswer = lastAnswer; self.fallback = fallback
@@ -617,7 +662,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case selfComputer = "self", members, join, phones, fallback, rules, laptop, jobs,
+        case selfComputer = "self", members, join, phones, fallback, rules, laptop, jobs, findable,
              phonePairing = "phone_pairing",
              lastAnswer = "last_answer", sharingNow = "sharing_now", idleKnown = "idle_known"
     }
@@ -636,6 +681,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
         laptop = try c.decodeIfPresent(Bool.self, forKey: .laptop) ?? false
         idleKnown = try c.decodeIfPresent(Bool.self, forKey: .idleKnown) ?? true
         jobs = try c.decodeIfPresent(Bool.self, forKey: .jobs) ?? false
+        findable = try c.decodeIfPresent(Bool.self, forKey: .findable) ?? false
     }
 
     /// True while sharing is paused.
@@ -790,9 +836,12 @@ public struct AdminClient: Sendable {
     public struct Answer: Decodable, Sendable, Equatable {
         public let model: String
         public let reply: String
-        public init(model: String, reply: String) {
+        /// The computer that answered; nil or empty for this one.
+        public let by: String?
+        public init(model: String, reply: String, by: String? = nil) {
             self.model = model
             self.reply = reply
+            self.by = by
         }
     }
 
@@ -895,8 +944,10 @@ public struct AdminClient: Sendable {
         return data
     }
 
+    /// Asking as a screen keeps this computer findable: the gateway knows
+    /// there is an app here to show another computer's request.
     public func pool() async throws -> PoolState {
-        let data = try await poolCall("GET", "/admin/pool", timeout: 5)
+        let data = try await poolCall("GET", "/admin/pool?screen=1", timeout: 5)
         var state = try gatewayDecoder().decode(PoolState.self, from: data)
         state.reply = data
         return state

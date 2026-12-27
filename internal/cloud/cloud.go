@@ -21,10 +21,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"aigate/internal/cloak"
 )
@@ -53,11 +55,14 @@ var (
 type Account struct {
 	// ID names it in model names (cloud/<id>/<model>): the provider, such as
 	// "claude-code" or "openai"; "other", "other-2" for other services.
-	ID       string   `json:"id"`
-	Provider string   `json:"provider"`
-	BaseURL  string   `json:"base_url,omitempty"`
-	APIKey   string   `json:"api_key,omitempty"`
-	Models   []string `json:"models"`
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	// Name is what the person calls it; empty for the service's own name.
+	Name    string `json:"name,omitempty"`
+	BaseURL string `json:"base_url,omitempty"`
+	APIKey  string `json:"api_key,omitempty"`
+	// Models are the ones apps may ask for, in the person's order.
+	Models []string `json:"models"`
 }
 
 func (a Account) usable() bool {
@@ -222,16 +227,22 @@ func (s *Service) Settings() Settings {
 //
 // Provider, BaseURL, APIKey and Models change one account: the one named
 // by Account, else the one for Provider (added if new), else the only one.
-// Remove takes an account out ("*" takes out all).
+// With New set, a service with a key is always added as another account,
+// so two keys for one service can sit side by side.
+// Remove takes an account out ("*" takes out all). Order lists account ids
+// in the order wanted; accounts it leaves out keep their order after those.
 type Update struct {
 	Enabled           *bool     `json:"enabled"`
 	SendWithoutAsking *bool     `json:"send_without_asking"`
 	Account           *string   `json:"account"`
+	New               bool      `json:"new"`
+	Name              *string   `json:"name"`
 	Provider          *string   `json:"provider"`
 	BaseURL           *string   `json:"base_url"`
 	Models            *[]string `json:"models"`
 	APIKey            *string   `json:"api_key"`
 	Remove            *string   `json:"remove"`
+	Order             []string  `json:"order"`
 }
 
 // Save applies u and writes the file, readable only by this user.
@@ -254,10 +265,19 @@ func (s *Service) Save(u Update) (Settings, error) {
 		}
 		st.Accounts = kept
 	}
-	if u.Provider != nil || u.BaseURL != nil || u.APIKey != nil || u.Models != nil {
+	if u.Provider != nil || u.BaseURL != nil || u.APIKey != nil || u.Models != nil || u.Name != nil {
 		if err := st.upsert(u); err != nil {
 			return st, err
 		}
+	}
+	if len(u.Order) > 0 {
+		place := func(a Account) int {
+			if i := slices.Index(u.Order, a.ID); i >= 0 {
+				return i
+			}
+			return len(u.Order)
+		}
+		sort.SliceStable(st.Accounts, func(i, j int) bool { return place(st.Accounts[i]) < place(st.Accounts[j]) })
 	}
 	b, _ := json.MarshalIndent(st, "", "  ")
 	if err := writePrivate(s.settingsPath(), b); err != nil {
@@ -286,6 +306,11 @@ func (st *Settings) upsert(u Update) error {
 	switch {
 	case u.Account != nil:
 		id = *u.Account
+		if _, ok := st.Account(id); !ok && provider == "" {
+			return errors.New("that online service is no longer set up")
+		}
+	case u.New && provider != "" && !IsSubscription(provider):
+		id = st.freeID(provider)
 	case provider != "" && provider != "other":
 		id = provider
 	case provider == "other":
@@ -318,6 +343,9 @@ func (st *Settings) upsert(u Update) error {
 	if provider != "" {
 		a.Provider = provider
 	}
+	if u.Name != nil {
+		a.Name = cleanName(*u.Name)
+	}
 	if u.BaseURL != nil {
 		a.BaseURL = base
 	}
@@ -341,6 +369,15 @@ func (st Settings) freeID(base string) string {
 			return id
 		}
 	}
+}
+
+// cleanName is a name fit for one line of a list.
+func cleanName(s string) string {
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	if r := []rune(s); len(r) > 40 {
+		s = strings.TrimSpace(string(r[:40]))
+	}
+	return s
 }
 
 func isLoopback(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }

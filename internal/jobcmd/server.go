@@ -179,7 +179,7 @@ func join(ctx context.Context, c *adminclient.Client, in io.Reader, out io.Write
 		defer cancel()
 		_ = c.CloseJoin(end)
 	}
-	fmt.Fprintf(out, "On your other computer, open Trace Engine › Settings › Computers and add \"%s\".\n(On one with no screen, run add.) Waiting…\n", p.Self.Name)
+	fmt.Fprintf(out, "On your other computer, open Trace Engine › Settings › Computers and press Connect beside \"%s\".\n(On one with no screen, run add.) Waiting…\n", p.Self.Name)
 	answers := make(chan string)
 	go func() {
 		defer close(answers)

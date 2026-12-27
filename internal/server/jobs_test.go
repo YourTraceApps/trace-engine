@@ -129,15 +129,18 @@ func TestJobRunsAcrossPool(t *testing.T) {
 	}
 }
 
-// Jobs are off until the owner turns them on: nothing goes there.
-func TestJobsOffByDefault(t *testing.T) {
+// Connecting turns jobs on, and the owner can turn them off: then nothing
+// goes there.
+func TestJobsTurnedOff(t *testing.T) {
 	d := pool.NewFakeDiscovery()
 	a, b := newJobRig(t, d, "Mac mini"), newJobRig(t, d, "Back office PC")
 	pairVia(t, a, b)
-	beat(a, b)
-	if a.do(t, "GET", "/admin/pool/jobs", "", 200)["on"] != false {
-		t.Fatal("on by default")
+	if b.do(t, "GET", "/admin/pool/jobs", "", 200)["on"] != true {
+		t.Fatal("off after connecting")
 	}
+	b.do(t, "PUT", "/admin/pool/jobs", `{"on":false}`, 200)
+	a.do(t, "PUT", "/admin/pool/jobs", `{"on":false}`, 200)
+	beat(a, b)
 	j := &job{t: t, r: a, base: "/admin", hdr: admin}
 	j.start(6, "upper")
 	if v := j.wait(); v.State != jobs.StateDone || strings.Join(v.Computers, ",") != "Mac mini" {

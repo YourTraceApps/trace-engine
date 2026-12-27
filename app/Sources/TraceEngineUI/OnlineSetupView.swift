@@ -2,11 +2,13 @@ import SwiftUI
 import TraceEngineCore
 
 /// Setting up online models in two steps: choose a service, paste a key.
-/// Trace Engine checks the key and picks a model; nothing else is asked.
+/// Trace Engine checks the key and starts with one model; Edit adds more.
 public struct OnlineSetupView: View {
     @Binding var service: OnlineService?
     @Binding var key: String
     @Binding var otherAddress: String
+    /// Plans already set up: there is only one of each.
+    let added: Set<String>
     let checking: Bool
     let error: String?
     let openKeyPage: (URL) -> Void
@@ -15,11 +17,12 @@ public struct OnlineSetupView: View {
     @State private var showOther = false
 
     public init(service: Binding<OnlineService?>, key: Binding<String>, otherAddress: Binding<String>,
-                checking: Bool, error: String?, openKeyPage: @escaping (URL) -> Void,
+                added: Set<String> = [], checking: Bool, error: String?, openKeyPage: @escaping (URL) -> Void,
                 cancel: @escaping () -> Void, connect: @escaping () -> Void) {
         _service = service
         _key = key
         _otherAddress = otherAddress
+        self.added = added
         self.checking = checking
         self.error = error
         self.openKeyPage = openKeyPage
@@ -31,13 +34,13 @@ public struct OnlineSetupView: View {
         guard let service else { return false }
         if service.isPlan { return true }
         guard !key.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
-        return service.id != "other" || otherAddress.hasPrefix("https://")
+        return service.id != "other" || OnlineService.goodAddress(otherAddress)
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Ask bigger models online")
+                Text("Add an online service")
                     .font(.system(size: 15, weight: .semibold))
                 Text("Your questions stay on your own computers. When one needs more, you can send just that question online, with names and numbers taken out first. You approve each one.")
                     .font(.system(size: 12.5))
@@ -124,13 +127,14 @@ public struct OnlineSetupView: View {
 
     private func tile(_ s: OnlineService) -> some View {
         let on = service?.id == s.id
+        let have = added.contains(s.id)
         return Button {
             service = s
             showOther = false
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.name).font(.system(size: 13, weight: .semibold))
-                Text(s.blurb).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Text(have ? "Added" : s.blurb).font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -142,5 +146,7 @@ public struct OnlineSetupView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(have)
+        .opacity(have ? 0.5 : 1)
     }
 }

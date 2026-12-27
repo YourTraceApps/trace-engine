@@ -21,9 +21,10 @@ open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Medium
 
-- **A jobs list in the apps.** See running jobs and stop them. The gateway
-  already answers (`docs/jobs.md`); the windows are in
-  `app/Sources/TraceEngineShell` and `internal/desktopui/web`.
+- **More jobs that need no program.** Making photos smaller is the first:
+  `internal/jobs/ready`. Reading text out of scans is a good next one.
+- **Start jobs from the Windows and Linux window.** It lists them today, and
+  the Mac app can start them.
 - **Jobs from Python and TypeScript.** Small helpers beside the ones in
   `kit/`, over the requests in `docs/jobs.md`.
 - **Jobs that survive a restart.** `internal/jobs/keeper.go` keeps them in

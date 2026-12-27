@@ -18,7 +18,9 @@ type PoolState struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 		// Hardware is what the computer brings, in words.
-		Hardware string `json:"hardware"`
+		Hardware string  `json:"hardware"`
+		MemoryGB float64 `json:"memory_gb"`
+		Cores    int     `json:"cores"`
 	} `json:"self"`
 	Members []PoolMember `json:"members"`
 	Join    PoolJoin     `json:"join"`
@@ -41,6 +43,9 @@ type PoolState struct {
 	IdleKnown bool `json:"idle_known"`
 	// Jobs is whether this computer runs jobs for the others.
 	Jobs bool `json:"jobs"`
+	// Findable is whether other computers on the network can find this one
+	// while its app is open.
+	Findable bool `json:"findable"`
 	// More is whatever else the gateway said about the pool: fields an
 	// edition built on it added, passed on to the page as they came.
 	More map[string]json.RawMessage `json:"-"`
@@ -139,6 +144,7 @@ type PoolStatus struct {
 	Busy     int      `json:"busy"`
 	Models   []string `json:"models"`
 	MemoryGB float64  `json:"memory_gb"`
+	Cores    int      `json:"cores"`
 	GPU      bool     `json:"gpu"`
 	Hardware string   `json:"hardware"`
 	// Sharing and Why: whether the computer's own rules let it take work
@@ -185,8 +191,10 @@ type PoolJoin struct {
 	// Expected is true while the wait is for one computer that is
 	// confirmed without a code; Error is a code for such a wait that
 	// ended unjoined.
-	Expected bool   `json:"expected"`
-	Error    string `json:"error"`
+	Expected bool `json:"expected"`
+	// Asked is true when another computer opened it by asking to connect.
+	Asked bool   `json:"asked"`
+	Error string `json:"error"`
 }
 
 // PoolPhone is a phone or laptop that can ask the group. AddedBy is the
@@ -320,6 +328,59 @@ func (c *Client) RemoveComputer(ctx context.Context, id string) error {
 // SetRules changes this computer's sharing rules.
 func (c *Client) SetRules(ctx context.Context, ch RulesChange) error {
 	return c.call(ctx, http.MethodPut, "/admin/pool/rules", ch, nil)
+}
+
+// Around is the computers on the network that can be connected, and the
+// others seen there.
+type Around struct {
+	Computers []NearbyComputer `json:"computers"`
+	Others    []NearbyComputer `json:"others"`
+}
+
+func (c *Client) Around(ctx context.Context) (Around, error) {
+	var a Around
+	err := c.call(ctx, http.MethodGet, "/admin/pool/around", nil, &a)
+	return a, err
+}
+
+// SetFindable says whether other computers can find this one.
+func (c *Client) SetFindable(ctx context.Context, on bool) error {
+	return c.call(ctx, http.MethodPut, "/admin/pool/findable", map[string]bool{"on": on}, nil)
+}
+
+// ScreenPool is Pool from an app that can show another computer's request
+// to connect: asking this way keeps this computer findable.
+func (c *Client) ScreenPool(ctx context.Context) (PoolState, error) {
+	var p PoolState
+	err := c.call(ctx, http.MethodGet, "/admin/pool?screen=1", nil, &p)
+	return p, err
+}
+
+// Job is one job given to this computer.
+type Job struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	State       string     `json:"state"`
+	CreatedAt   time.Time  `json:"created_at"`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	Pieces      int        `json:"pieces"`
+	Done        int        `json:"done"`
+	Failed      int        `json:"failed"`
+	Running     int        `json:"running"`
+	SecondsLeft *int       `json:"seconds_left,omitempty"`
+	Computers   []string   `json:"computers,omitempty"`
+}
+
+// Jobs lists the jobs given to this computer, newest first.
+func (c *Client) Jobs(ctx context.Context) ([]Job, error) {
+	var out []Job
+	err := c.call(ctx, http.MethodGet, "/admin/v1/jobs", nil, &out)
+	return out, err
+}
+
+// StopJob stops a job.
+func (c *Client) StopJob(ctx context.Context, id string) error {
+	return c.call(ctx, http.MethodDelete, "/admin/v1/jobs/"+url.PathEscape(id), nil, nil)
 }
 
 // SetJobs says whether this computer runs jobs for the others.

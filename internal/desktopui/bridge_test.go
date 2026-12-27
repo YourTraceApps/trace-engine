@@ -21,15 +21,15 @@ import (
 	"aigate/internal/runfile"
 )
 
-// slowGateway answers nearby and hello slowly, as a real gateway does while
+// slowGateway answers around and hello slowly, as a real gateway does while
 // it listens for computers or waits for one to answer.
 func slowGateway(t *testing.T, wait time.Duration) *Bridge {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(wait)
 		switch r.URL.Path {
-		case "/admin/pool/nearby":
-			w.Write([]byte(`[{"id":"n1","name":"Studio"}]`))
+		case "/admin/pool/around":
+			w.Write([]byte(`{"computers":[{"id":"n1","name":"Studio"}],"others":[]}`))
 		case "/admin/pool/hello/n1":
 			w.Write([]byte(`{"code":"ABC-234"}`))
 		default:
@@ -60,18 +60,17 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	t.Fatalf("never: %s", what)
 }
 
-func TestNearbyAnswersAtOnce(t *testing.T) {
+func TestAroundAnswersAtOnce(t *testing.T) {
 	b := slowGateway(t, 300*time.Millisecond)
-	b.StartNearby()
-	t.Cleanup(b.StopNearby)
+	b.StartAround()
+	t.Cleanup(b.StopAround)
 	start := time.Now()
-	list, err := b.Nearby()
-	if err != nil || len(list) != 0 || time.Since(start) > 100*time.Millisecond {
-		t.Fatalf("first read: %v %v after %v", list, err, time.Since(start))
+	if found := b.Around(); found.Looked || len(found.Computers) != 0 || time.Since(start) > 100*time.Millisecond {
+		t.Fatalf("first read: %v after %v", found, time.Since(start))
 	}
-	eventually(t, "nearby found", func() bool { l, _ := b.Nearby(); return len(l) == 1 && l[0].Name == "Studio" })
-	b.StopNearby()
-	if l, _ := b.Nearby(); len(l) != 0 {
+	eventually(t, "computers found", func() bool { l := b.Around().Computers; return len(l) == 1 && l[0].Name == "Studio" })
+	b.StopAround()
+	if l := b.Around().Computers; len(l) != 0 {
 		t.Fatalf("after stop: %v", l)
 	}
 }

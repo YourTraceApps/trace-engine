@@ -4,7 +4,7 @@ import TraceEngineCore
 /// Everything the setup window shows. The app fills it from the gateway; the
 /// preview tool fills it with samples.
 public struct SetupContent {
-    public enum Step: Int, CaseIterable { case welcome, ollama, model, ready }
+    public enum Step: Int, CaseIterable { case welcome, computers, ollama, model, ready }
 
     public enum OllamaState: Equatable {
         case checking, ready, notInstalled, notRunning, tooOld(String)
@@ -79,6 +79,8 @@ public struct ModelPick: Identifiable, Equatable, Sendable {
 public struct SetupActions {
     public var next: () -> Void
     public var back: () -> Void = {}
+    /// Leaves AI models for later and goes to the last step.
+    public var skipAI: () -> Void = {}
     public var getOllama: () -> Void
     public var openOllama: () -> Void
     public var select: (ModelPick) -> Void
@@ -110,10 +112,13 @@ public struct SetupView: View {
     /// The Models view, shown as the model step, so setup and the Models
     /// window are the same thing. Without it (previews) setup shows its own.
     let modelsView: AnyView?
+    /// The live list of computers on the network.
+    let computersView: AnyView?
     @State private var link = ""
     @State private var showMore = false
 
-    public init(content: SetupContent, actions: SetupActions, modelsView: AnyView? = nil) {
+    public init(content: SetupContent, actions: SetupActions, modelsView: AnyView? = nil, computersView: AnyView? = nil) {
+        self.computersView = computersView
         self.content = content
         self.actions = actions
         self.modelsView = modelsView
@@ -127,6 +132,7 @@ public struct SetupView: View {
             Group {
                 switch content.step {
                 case .welcome: welcome
+                case .computers: computersView ?? AnyView(EmptyView())
                 case .ollama: ollama
                 case .model: if let modelsView { modelsView } else { model }
                 case .ready: ready
@@ -138,7 +144,7 @@ public struct SetupView: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
         }
-        .frame(width: 560, height: 520)
+        .frame(width: 560, height: 580)
     }
 
     // MARK: Frame shared by every step
@@ -149,7 +155,7 @@ public struct SetupView: View {
 
     private var header: some View {
         VStack(spacing: 6) {
-            if content.step != .model, let icon = Artwork.appIcon {
+            if content.step == .welcome || content.step == .ready, let icon = Artwork.appIcon {
                 Image(nsImage: icon).resizable().interpolation(.high).frame(width: 72, height: 72)
             }
             Text(stepTitle).font(.system(size: 20, weight: .bold)).padding(.top, 4)
@@ -165,19 +171,21 @@ public struct SetupView: View {
     private var stepTitle: String {
         switch content.step {
         case .welcome: "Welcome to Trace Engine"
-        case .ollama: "Set Up the AI Engine"
-        case .model: "We Recommend This Model"
+        case .computers: "Connect Your Computers"
+        case .ollama: "Use AI Models Too?"
+        case .model: "Choose an AI Model"
         case .ready: "You're All Set"
         }
     }
 
     private var stepSubtitle: String {
         switch content.step {
-        case .welcome: "Let apps you approve use AI that runs on your own computers."
-        case .ollama: "Trace Engine runs models with a free AI engine that also stays on this Mac. It's set up for you, here."
+        case .welcome: "Put all your computers to work as one."
+        case .computers: "Open Trace Engine on each one. They appear here when they're on the same network."
+        case .ollama: "Your computers can also run private AI for your apps. It needs a free AI engine, set up for you here."
         case .model: content.selected.map(isInstalled) == true
-            ? "It suits this Mac, and it's already installed. You can add others or switch any time in Settings."
-            : "It suits this Mac. You can add others or switch any time in Settings."
+            ? "This one suits this Mac, and it's already installed. Add others any time in Settings."
+            : "Optional. This one suits this Mac, and you can add others any time in Settings."
         case .ready: isDownloading
             ? "Your model is still downloading. You can close this; the menu shows its progress."
             : "Trace Engine is running in your menu bar."
@@ -195,6 +203,9 @@ public struct SetupView: View {
             } else if content.step != .welcome && content.step != .ready {
                 Button("Back", action: actions.back)
             }
+            if content.step == .model, !isDownloading, let s = content.selected, !isInstalled(s), content.queuedModel != s.pullName {
+                Button("Not Now", action: actions.skipAI)
+            }
             primaryButton
         }
         .controlSize(.large)
@@ -203,17 +214,15 @@ public struct SetupView: View {
     @ViewBuilder private var primaryButton: some View {
         switch content.step {
         case .welcome:
-            if content.mac != nil && content.recommended == nil {
-                Button("Close", action: actions.finish).keyboardShortcut(.defaultAction)
-            } else {
-                Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
-            }
+            Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
+        case .computers:
+            Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
         case .ollama:
             // Never wait here: the engine carries on in the background.
             if content.ollama == .ready || content.engine.active || content.engine.installed {
                 Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
             } else {
-                Button("Set Up Later", action: actions.next)
+                Button("Not Now", action: actions.skipAI)
             }
         case .model where modelsView != nil:
             Button(content.installed.isEmpty && !isDownloading ? "Skip for Now" : "Continue", action: actions.next)
@@ -229,7 +238,6 @@ public struct SetupView: View {
                         .keyboardShortcut(.defaultAction)
                 } else {
                     Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
-                        .disabled(content.selected == nil)
                 }
             }
         case .ready:
@@ -241,25 +249,26 @@ public struct SetupView: View {
 
     private var welcome: some View {
         Form {
+            point("desktopcomputer.and.macbook", "Connect your computers", "Macs, Windows PCs and Linux machines, on your own network.")
+            point("square.stack.3d.up", "Share the work", "Give a job many files, and each computer takes some of them.")
+            point("app.connected.to.app.below.fill", "Use it from your apps", "Apps you approve can run jobs and use private AI models.")
             if let mac = content.mac {
-                LabeledContent("This Mac", value: "\(mac.chip) · \(mac.memoryGB) GB memory")
-                LabeledContent("Room for", value: roomFor)
-            } else {
-                HStack { ProgressView().controlSize(.small); Text("Checking this Mac…").foregroundStyle(.secondary) }
+                LabeledContent("This Mac brings", value: "\(mac.chip) · \(mac.memoryGB) GB of memory")
             }
-            LabeledContent("Your prompts", value: "Stay on your own computers")
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
     }
 
-    private var roomFor: String {
-        guard let r = content.recommended else { return "Less than a good model needs" }
-        return switch r.tier {
-        case "Strong": "A strong model"
-        case "Fast", "Balanced": "A good all-round model"
-        default: "A small, quick model"
+    private func point(_ symbol: String, _ title: String, _ sub: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 18)).foregroundStyle(Color.accentColor).frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(.medium)
+                Text(sub).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .padding(.vertical, 4)
     }
 
     private var ollama: some View {
@@ -391,8 +400,9 @@ public struct SetupView: View {
             } label: {
                 Text("Find it in the menu bar")
             }
+            LabeledContent("Connect more computers", value: "Settings › Computers")
+            LabeledContent("Run a program on all of them", value: "Settings › Jobs")
             LabeledContent("Connect an app", value: "Use its Connect Trace button")
-            LabeledContent("Change anything later", value: "Menu › Settings…")
         }
         .formStyle(.grouped)
         .scrollDisabled(true)

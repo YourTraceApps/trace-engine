@@ -89,6 +89,9 @@ type JoinState struct {
 	// Expected is set while the window was opened for one computer, which
 	// is confirmed without a code (Extension.ExpectedLocked).
 	Expected bool
+	// Asked is set when the window opened because another computer asked
+	// to connect, rather than from this one.
+	Asked bool
 	// Error is why the last such window ended, if it failed; a code the
 	// extension chose.
 	Error string
@@ -104,6 +107,7 @@ type pendingHello struct {
 	nonce     []byte // this computer's nonce
 	code      string // set once the approver revealed a nonce matching commit
 	confirmed bool
+	at        time.Time
 }
 
 // helloSeen is what an approver captured at Hello, keyed by the waiting ID.
@@ -212,6 +216,8 @@ type Node struct {
 
 	wake waking // whether this computer has caught up with the pool (phoneapi.go)
 
+	vis visibility // whether other computers can find this one (visible.go)
+
 	worker workerTunnels // the tunnels to this computer's combining worker (tunnel.go)
 	host   hostTunnels   // the tunnels this computer opened to workers (tunnel.go)
 }
@@ -265,20 +271,26 @@ func (n *Node) OpenJoin() error {
 	}
 	n.mu.Lock()
 	if n.windowOpenLocked(time.Now()) {
+		n.vis.asked = false // the person is waiting for it now
 		n.mu.Unlock()
 		return nil
 	}
 	n.closeJoinLocked()
 	n.pending = nil
+	announced := n.vis.stop != nil || n.vis.starting
 	n.mu.Unlock()
 
-	stop, err := n.d.Advertise(context.Background(), Waiting{
-		ID:   n.id.ID,
-		Name: n.id.Name,
-		Addr: net.JoinHostPort("", strconv.Itoa(n.port)),
-	})
-	if err != nil {
-		return fmt.Errorf("pool: advertise: %w", err)
+	var stop func() // a findable computer is announced already
+	if !announced {
+		var err error
+		stop, err = n.d.Advertise(context.Background(), Waiting{
+			ID:   n.id.ID,
+			Name: n.id.Name,
+			Addr: net.JoinHostPort("", strconv.Itoa(n.port)),
+		})
+		if err != nil {
+			return fmt.Errorf("pool: advertise: %w", err)
+		}
 	}
 
 	n.mu.Lock()
@@ -292,6 +304,7 @@ func (n *Node) OpenJoin() error {
 	n.stopAdv = stop
 	n.pending = nil
 	n.joined = false
+	n.vis.asked = false
 	n.ext.JoinOpenedLocked()
 	n.timer = time.AfterFunc(JoinWindow, func() {
 		n.mu.Lock()
@@ -372,6 +385,12 @@ func (n *Node) RejectHello() {
 	defer n.mu.Unlock()
 	if n.pending != nil {
 		n.rejectedFP = n.pending.fp
+		if n.vis.asked {
+			// Nobody here opened this window: asking over and over ends
+			// in the same block as failed tries.
+			n.vis.rejectedAt = time.Now()
+			n.refuseJoinLocked(n.vis.rejectedAt)
+		}
 	}
 	n.pending = nil
 }
@@ -385,7 +404,7 @@ func (n *Node) JoinState() JoinState {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	now := time.Now()
-	js := JoinState{Open: n.windowOpenLocked(now), Joined: n.joined}
+	js := JoinState{Open: n.windowOpenLocked(now), Joined: n.joined, Asked: n.vis.asked}
 	if js.Open {
 		js.Until = n.joinUntil
 	}
@@ -418,6 +437,13 @@ func (n *Node) Nearby(ctx context.Context) ([]Waiting, error) {
 			out = append(out, w)
 		}
 	}
+	found := map[string]Waiting{}
+	for _, w := range out {
+		found[w.ID] = w
+	}
+	n.mu.Lock()
+	n.vis.found, n.vis.foundAt = found, time.Now()
+	n.mu.Unlock()
 	return out, nil
 }
 
@@ -535,6 +561,7 @@ func (n *Node) Approve(ctx context.Context, id string) error {
 	delete(n.seen, id)
 	n.mu.Unlock()
 	n.changed()
+	n.Nudge() // so each sees how the other is at once
 	return nil
 }
 
@@ -797,10 +824,14 @@ func (n *Node) serveHello(w http.ResponseWriter, r *http.Request, peer []byte) {
 
 	n.mu.Lock()
 	now := time.Now()
-	if now.Before(n.blockedUntil) {
+	if now.Before(n.blockedUntil) || (n.vis.asked && fp == n.rejectedFP && now.Sub(n.vis.rejectedAt) < askAgainAfter) {
 		n.mu.Unlock()
 		writeError(w, "join_closed")
 		return
+	}
+	if !n.windowOpenLocked(now) && n.vis.stop != nil && now.Before(n.vis.until) &&
+		decodeErr == nil && nameOK && commitOK && fp != n.id.Fingerprint {
+		n.openAskedLocked(now) // findable: the app here asks its person
 	}
 	if !n.windowOpenLocked(now) || decodeErr != nil || !nameOK || !commitOK || fp == n.id.Fingerprint {
 		n.refuseJoinLocked(now)
@@ -813,6 +844,9 @@ func (n *Node) serveHello(w http.ResponseWriter, r *http.Request, peer []byte) {
 		// another's hello the person has not confirmed: that one only
 		// stood in its way.
 		n.pending = nil
+	}
+	if p := n.pending; p != nil && p.fp != fp && n.vis.asked && p.code == "" && now.Sub(p.at) > unrevealedFor {
+		n.pending = nil // it asked and never finished asking
 	}
 	if p := n.pending; p != nil {
 		if p.fp != fp {
@@ -843,7 +877,7 @@ func (n *Node) serveHello(w http.ResponseWriter, r *http.Request, peer []byte) {
 	nonce := newNonce()
 	n.rejectedFP = ""
 	n.pending = &pendingHello{der: bytes.Clone(peer), fp: fp, name: name,
-		session: session, commit: commit, nonce: nonce}
+		session: session, commit: commit, nonce: nonce, at: now}
 	n.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, helloReply{Name: n.id.Name, ID: n.id.ID,
@@ -962,13 +996,19 @@ func (n *Node) serveWelcome(w http.ResponseWriter, r *http.Request, peer []byte)
 		return
 	}
 	err := n.st.Update(func(tx *store.Tx) error {
+		had, err := tx.Members()
+		if err != nil {
+			return err
+		}
 		if err := tx.SetPoolSetting(JoinedAtKey, "", stamp(now)); err != nil {
 			return err
 		}
 		if _, _, err := mergeTx(tx, n.id.ID, in, now, n.ext); err != nil {
 			return err
 		}
-		if ValidModelName(body.ModelInUse) {
+		// A computer already working with others keeps their model when
+		// one more connects to it.
+		if len(had) == 0 && ValidModelName(body.ModelInUse) {
 			at := clampTime(store.FromMillis(body.ModelChangedAt), now)
 			if at.IsZero() {
 				at = stamp(now)

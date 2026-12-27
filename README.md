@@ -14,21 +14,24 @@
 
 </div>
 
-![The Computers tab: a Mac mini, a MacBook Air, a home server and a PC working together](docs/images/hero.png)
+![Four computers connected in Trace Engine, sharing a job of 2,400 photos](docs/images/hero.png)
 
-Trace Engine runs AI models on your own computers and lets the apps you
-approve use them. Pair your computers with a short code, and each question
-goes to whichever one is free and has the right model. Your apps see one
-address.
+<sub>The app's own screens, with example computers.</sub>
+
+Start something on your laptop and it runs on your Mac mini, your PC, or all
+of them at once. Connect your computers with a short code, and Trace Engine
+picks where each piece of work goes. You can always see where it ran, and you
+never have to choose.
 
 ## What it does
 
 | Feature | What you get |
 |---|---|
-| **Runs AI on your computer** | Recommends a model for your memory, downloads it and keeps it answering. |
-| **Shares work across your computers** | Questions go to the best computer that's free. Each one keeps its own rules about when it helps. |
+| **Adds your computers together** | One picture of every processor core, graphics core and gigabyte you own, and what each computer is doing. |
+| **Shares out big jobs** | Drop in a folder of photos, or run a program of your own on many files. Every free computer takes some. Each job runs sealed off from your files and the network. |
+| **Runs AI models** | Recommends one for your memory, and sends each question to the best computer that's free. |
 | **Runs bigger models** | Up to four computers can hold one model between them. One computer can also use its storage to run a model larger than its memory. |
-| **Runs jobs** | Give it a program and a folder of files, and it shares the files out. Each program runs sealed off from your files and the network. |
+| **Respects whoever is using a computer** | Each one keeps its own rules, and by default helps only while nobody is using it. |
 | **Connects your apps** | An app asks once and you approve it. It gets its own key, which you can take away. |
 | **Pairs phones and laptops** | Scan a code with Trace Chat and ask from anywhere on your network. |
 | **Works with coding tools** | Speaks the chat completions, messages and responses APIs. |
@@ -72,9 +75,12 @@ You need [Go 1.26](https://go.dev/dl/) or later.
 
 ### Add your other computers
 
-1. On one computer, open **Settings › Computers** and choose **Add a Computer**.
-2. On the other, choose **Join Your Other Computers**.
-3. Check both show the same code, and confirm.
+1. Open Trace Engine on both, on the same network.
+2. On one, open **Settings › Computers** and press **Connect** beside the other.
+3. Check both show the same code, and press **Codes Match** on each.
+
+A computer can be found only while its app is open, and only if you leave
+**Let other computers find this one** on.
 
 ## Connect an app
 
@@ -92,13 +98,12 @@ and the same steps in Python and TypeScript.
 
 ## Run a job
 
-Shrink a folder of photos, using every computer that has jobs turned on:
+Open **Jobs**, drop in some photos, and smaller copies land in your Downloads
+folder. Trace Engine shares the photos between whichever computers are free.
 
-```sh
-go build -o bin/ ./cmd/...
-GOOS=wasip1 GOARCH=wasm go build -o thumbs.wasm ./kit/examples/jobs/thumbs
-./bin/gatewayd run thumbs.wasm --each photos/*.jpg --out small
-```
+![A job of 2,400 photos shared between four computers](docs/images/jobs.png)
+
+It also runs programs of your own, built for WebAssembly, once for each file.
 
 [More about jobs](docs/jobs.md)
 

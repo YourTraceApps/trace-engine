@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"runtime"
 	"sync"
 	"time"
 
@@ -43,7 +44,13 @@ type poolStatusView struct {
 	Busy     int      `json:"busy"`
 	Models   []string `json:"models"`
 	MemoryGB float64  `json:"memory_gb"`
+	Cores    int      `json:"cores"`
 	GPU      bool     `json:"gpu"`
+	// Graphics is the card or chip, GraphicsGB its own memory and GPUCores
+	// how many cores it has, where the system says.
+	Graphics   string `json:"graphics"`
+	GraphicsGB int    `json:"graphics_gb"`
+	GPUCores   int    `json:"gpu_cores"`
 	// Hardware is what the computer brings, as hardwareLine says it.
 	Hardware string `json:"hardware"`
 	// Sharing and Why are the member's verdict under its own rules: why is
@@ -61,8 +68,12 @@ type fetchingView struct {
 
 func statusView(ms pool.MemberStatus) *poolStatusView {
 	v := &poolStatusView{Away: ms.Away, Busy: clampBusy(ms.Status.Busy), Models: []string{},
-		MemoryGB: ms.Status.MemoryGB, GPU: ms.Status.GPU, Sharing: ms.Status.Sharing, Why: whyCode(ms.Status),
+		MemoryGB: ms.Status.MemoryGB, Cores: max(0, min(ms.Status.Cores, 4096)), GPU: ms.Status.GPU, Sharing: ms.Status.Sharing, Why: whyCode(ms.Status),
 		Hardware: hardwareLine(ms.Status.MemoryGB, ms.Status.Graphics, ms.Status.GraphicsGB)}
+	if plainCard(ms.Status.Graphics) {
+		v.Graphics, v.GraphicsGB = ms.Status.Graphics, max(0, min(ms.Status.GraphicsGB, 4096))
+	}
+	v.GPUCores = max(0, min(ms.Status.GPUCores, 4096))
 	for _, m := range ms.Status.Models {
 		if validModel(m.Name) {
 			v.Models = append(v.Models, m.Name)
@@ -158,6 +169,9 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 	}
 
 	mux.HandleFunc("GET /admin/pool", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("screen") == "1" {
+			n.ScreenHere() // an app that can show another computer's request
+		}
 		ms, err := cfg.Store.Members()
 		if err != nil {
 			internal(w)
@@ -203,7 +217,7 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		js := n.JoinState()
 		join := map[string]any{
 			"open": js.Open, "code": js.Code, "from_name": js.FromName,
-			"confirmed": js.Confirmed, "joined": js.Joined, "until": nil, "expected": js.Expected,
+			"confirmed": js.Confirmed, "joined": js.Joined, "until": nil, "expected": js.Expected, "asked": js.Asked,
 			"error": js.Error,
 		}
 		if js.Open {
@@ -256,7 +270,9 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			phonePairing["until"] = ps.Until
 		}
 		reply := map[string]any{
-			"self":          map[string]string{"id": id, "name": name, "hardware": hardware},
+			"self": map[string]any{"id": id, "name": name, "hardware": hardware,
+				"memory_gb": memoryGB(cfg, thisSystem), "cores": runtime.NumCPU(),
+				"graphics": card, "graphics_gb": cardGB, "gpu_cores": thisSystem().GPUCores},
 			"members":       members,
 			"phones":        phoneViews,
 			"phone_pairing": phonePairing,
@@ -270,6 +286,7 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			},
 			"sharing_now": sharing,
 			"jobs":        rt != nil && rt.jobs != nil && rt.jobs.on(),
+			"findable":    n.Findable(),
 			"laptop":      rd.HasBattery,
 			"idle_known":  rd.IdleKnown,
 		}
@@ -345,6 +362,7 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		}
 		switch err := n.ConfirmCode(body.Code); {
 		case err == nil:
+			rt.jobs.turnOnFirst()
 			ok(w)
 		case errors.Is(err, pool.ErrCodeMismatch):
 			poolError(w, http.StatusConflict, "code_mismatch", "That isn't the code on your other computer. Check it and try again.")
@@ -370,35 +388,57 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
-	mux.HandleFunc("POST /admin/pool/hello/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if refused(w, n.Refuses(pool.ChangeHello, "")) {
-			return
-		}
-		id := r.PathValue("id")
-		// The address comes from discovery, never from the window.
-		ws, err := n.Nearby(r.Context())
+	mux.HandleFunc("GET /admin/pool/around", func(w http.ResponseWriter, r *http.Request) {
+		near, others, err := n.Around(r.Context())
 		if err != nil {
 			poolError(w, http.StatusBadGateway, "nearby_failed", "Could not look for nearby computers. Try again.")
 			return
 		}
-		var target *pool.Waiting
-		for i := range ws {
-			if ws[i].ID == id {
-				target = &ws[i]
-			}
+		ready, rest := []map[string]string{}, []map[string]string{}
+		for _, x := range near {
+			ready = append(ready, map[string]string{"id": x.ID, "name": x.Name})
 		}
-		if target == nil {
-			poolError(w, http.StatusNotFound, "not_nearby", "That computer isn't waiting to join any more. Ask it to join again.")
+		for _, x := range others {
+			rest = append(rest, map[string]string{"id": x.Host, "name": x.Name})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"computers": ready, "others": rest})
+	})
+	mux.HandleFunc("PUT /admin/pool/findable", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On *bool `json:"on"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in.On == nil {
+			poolError(w, http.StatusBadRequest, "bad_request", "Say whether other computers can find this one.")
 			return
 		}
-		code, err := n.Hello(r.Context(), *target)
+		if n.SetFindable(*in.On) != nil {
+			internal(w)
+			return
+		}
+		ok(w)
+	})
+	mux.HandleFunc("POST /admin/pool/hello/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if refused(w, n.Refuses(pool.ChangeHello, "")) {
+			return
+		}
+		// The address comes from discovery, never from the window.
+		target, err := n.Find(r.Context(), r.PathValue("id"))
+		if err != nil && !errors.Is(err, pool.ErrNotNearby) {
+			poolError(w, http.StatusBadGateway, "nearby_failed", "Could not look for nearby computers. Try again.")
+			return
+		}
+		if err != nil {
+			poolError(w, http.StatusNotFound, "not_nearby", "That computer can't be found any more. Check Trace Engine is open on it.")
+			return
+		}
+		code, err := n.Hello(r.Context(), target)
 		switch {
 		case err == nil:
 			writeJSON(w, http.StatusOK, map[string]string{"code": code})
 		case errors.Is(err, pool.ErrBusy):
 			poolError(w, http.StatusConflict, "busy", "That computer is already pairing with another computer. Try again in a moment.")
 		case errors.Is(err, pool.ErrJoinClosed):
-			poolError(w, http.StatusConflict, "join_closed", "That computer stopped waiting. Ask it to join again.")
+			poolError(w, http.StatusConflict, "join_closed", "That computer isn't taking new connections right now. Check Trace Engine is open on it, then try again.")
 		case errors.Is(err, pool.ErrCertChanged):
 			poolError(w, http.StatusConflict, "changed", "That computer changed while pairing. Start again.")
 		default:
@@ -410,6 +450,8 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		// confirm; the request context ends it if the window goes away.
 		switch err := n.Approve(r.Context(), r.PathValue("id")); {
 		case err == nil:
+			rt.jobs.turnOnFirst()
+			n.Nudge()
 			ok(w)
 		case refused(w, err):
 		case errors.Is(err, pool.ErrJoinClosed):

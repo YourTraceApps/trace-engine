@@ -50,6 +50,9 @@ type System struct {
 	GPUName string `json:"gpu_name,omitempty"`
 	// GPUVendor is its maker (VendorNVIDIA and so on), "" without one.
 	GPUVendor string `json:"gpu_vendor,omitempty"`
+	// GPUCores is how many graphics cores Apple silicon has, 0 elsewhere:
+	// other makers count theirs differently, so adding them up says nothing.
+	GPUCores int `json:"gpu_cores,omitempty"`
 }
 
 // ThisMac reads the processor name, memory size and graphics memory.
@@ -59,7 +62,7 @@ func ThisMac() System {
 	chip, mem := systemInfo()
 	vendor, name, gb := graphicsCard()
 	return System{Chip: strings.TrimSpace(chip), MemoryGB: int((mem + (1 << 29)) >> 30),
-		GPUMemoryGB: gb, GPUName: name, GPUVendor: vendor}
+		GPUMemoryGB: gb, GPUName: name, GPUVendor: vendor, GPUCores: gpuCores()}
 }
 
 // parseGPUMemory reads the first line of

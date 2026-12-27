@@ -274,7 +274,7 @@ var tryTimeout = 5 * time.Minute
 
 // tryIt asks the model in use one question, for the Try it window. The
 // question and answer are passed through and never stored or logged.
-func tryIt(cfg Config, w http.ResponseWriter, r *http.Request) {
+func tryIt(cfg Config, rt *router, w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Prompt string `json:"prompt"`
 	}
@@ -287,18 +287,37 @@ func tryIt(cfg Config, w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	name, err := cfg.Models.Resolve(r.Context(), model)
+	ask := func(name string) []byte {
+		b, _ := json.Marshal(map[string]any{
+			"model":    name,
+			"stream":   false,
+			"messages": []map[string]string{{"role": "user", "content": in.Prompt}},
+		})
+		return b
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), tryTimeout)
+	defer cancel()
+	// The best computer answers, as it would for an app.
+	if rt != nil {
+		asked := pool.CanonicalModel(model)
+		got := &kept{header: http.Header{}, status: http.StatusOK}
+		if _, handled := rt.route(cfg, got, r.WithContext(ctx), ask(asked), asked); handled && got.status/100 == 2 {
+			if reply := gjson.GetBytes(got.body.Bytes(), "choices.0.message.content"); reply.Exists() {
+				by := ""
+				if last := rt.last.Load(); last != nil {
+					by = last.by
+				}
+				writeJSON(w, http.StatusOK, map[string]string{"model": model, "reply": reply.String(), "by": by})
+				return
+			}
+		}
+	}
+	name, err := cfg.Models.Resolve(ctx, model)
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	body, _ := json.Marshal(map[string]any{
-		"model":    name,
-		"stream":   false,
-		"messages": []map[string]string{{"role": "user", "content": in.Prompt}},
-	})
-	ctx, cancel := context.WithTimeout(r.Context(), tryTimeout)
-	defer cancel()
+	body := ask(name)
 	done, err := cfg.big.takeLocal(ctx)
 	if err != nil {
 		return // the window was closed
@@ -320,6 +339,17 @@ func tryIt(cfg Config, w http.ResponseWriter, r *http.Request) {
 	reply := gjson.GetBytes(raw, "choices.0.message.content").String()
 	writeJSON(w, http.StatusOK, map[string]string{"model": model, "reply": reply})
 }
+
+// kept holds an answer in memory instead of sending it on.
+type kept struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (k *kept) Header() http.Header         { return k.header }
+func (k *kept) WriteHeader(status int)      { k.status = status }
+func (k *kept) Write(b []byte) (int, error) { return k.body.Write(b) }
 
 // smallestModel is the installed chat model that is smallest on disk, so
 // Try It answers quickly whichever model apps use.
@@ -357,7 +387,7 @@ func engineReady(cfg Config, d *downloads) {
 }
 
 // desktopRoutes adds the routes the Windows and Linux app uses.
-func desktopRoutes(cfg Config, mux *http.ServeMux) {
+func desktopRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 	d := cfg.dl
 	mux.HandleFunc("GET /admin/downloads", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, d.state())
@@ -392,7 +422,7 @@ func desktopRoutes(cfg Config, mux *http.ServeMux) {
 		d.stop()
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
-	mux.HandleFunc("POST /admin/try", func(w http.ResponseWriter, r *http.Request) { tryIt(cfg, w, r) })
+	mux.HandleFunc("POST /admin/try", func(w http.ResponseWriter, r *http.Request) { tryIt(cfg, rt, w, r) })
 
 	// Trace Engine's own copy of Ollama, so nobody leaves the app to get it.
 	mux.HandleFunc("GET /admin/engine", func(w http.ResponseWriter, r *http.Request) {

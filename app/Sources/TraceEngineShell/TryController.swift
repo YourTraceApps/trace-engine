@@ -32,7 +32,18 @@ private struct TryRoot: View {
     var body: some View {
         TryView(model: state.quickestModel, problem: state.tryProblem,
                 ask: { [client = state.client] q in try await client.ask(q) },
-                openModels: openModels)
+                openModels: openModels,
+                runJob: { [client = state.client] show in
+                    // Later numbers take longer, so the pieces are shuffled.
+                    let step = 60_000
+                    let id = try await client.startJob("try", name: "Try It", inputs: (0..<60).shuffled().map { Data("\($0 * step) \(($0 + 1) * step)".utf8) })
+                    while true {
+                        let job = try await client.job(id)
+                        show(job)
+                        if !job.running { return }
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                })
     }
 }
 

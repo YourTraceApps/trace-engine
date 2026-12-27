@@ -1,9 +1,10 @@
 # Add the Connect Trace button to your app
 
-Trace Engine runs on the user's computer and lets apps use the AI models on
-it. Your app asks once, the user approves in Trace Engine's own window, and
-you get an OpenAI-compatible address and a key. Nothing is pasted, and the
-user's prompts never leave their Mac.
+Trace Engine connects a person's own computers and lets the apps they approve
+use them: to run jobs and to use AI models. Your app asks once, the user
+approves in Trace Engine's own window, and you get an OpenAI-compatible
+address and a key. Nothing is pasted, and you run no servers. The work stays
+on the user's own computers unless they choose an online model themselves.
 
 This guide is for desktop apps and scripts on macOS, Windows and Linux. Websites cannot connect:
 Trace Engine refuses any request that comes from a web page.
@@ -74,8 +75,13 @@ denied, or nobody approved in time (5 minutes).
 ## After connecting
 
 - **Use any OpenAI client.** Set its base URL and API key to the ones you
-  got. Two routes work: `POST /chat/completions` (streaming and tools
-  included) and `GET /models`.
+  got. `POST /chat/completions` (streaming and tools included),
+  `POST /responses` and `GET /models` work, and `POST /messages` for
+  clients made for Anthropic's API.
+- **Use the model name `default`** to get whichever model the user chose, so
+  your app needs no model picker.
+- **Run jobs** with the same address and key, once the user allows it for
+  your app under Settings › Apps. See [jobs](../docs/jobs.md#from-an-app).
 - **Store the key** where secrets belong: the Keychain in a Mac app,
   `safeStorage` in Electron. It is shown once and cannot be fetched again.
 - **On `401`**, the user removed your app. Delete the key and show the

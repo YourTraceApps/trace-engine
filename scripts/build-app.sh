@@ -63,6 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleVersion</key><string>${BUILD:-1}</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
+	<key>NSLocalNetworkUsageDescription</key><string>Trace Engine looks for your other computers on this network so you can connect them.</string>
 	<key>CFBundleURLTypes</key>
 	<array><dict>
 		<key>CFBundleURLName</key><string>com.thomaspeel.traceengine</string>

@@ -1,8 +1,8 @@
 import SwiftUI
 import TraceEngineCore
 
-/// Try It: ask the model in use one question, to see it working before any
-/// app connects. Same window on Windows and Linux.
+/// Try It: a quick job that shows the person's computers working together,
+/// and one question for an AI model, before any app connects.
 public struct TryView: View {
     /// The model in use, or nil when there isn't one ready.
     let model: String?
@@ -10,6 +10,12 @@ public struct TryView: View {
     let problem: String?
     let ask: @MainActor (String) async throws -> AdminClient.Answer
     let openModels: () -> Void
+    /// Runs the quick job, calling back as it goes.
+    let runJob: @MainActor (@escaping @MainActor (Job) -> Void) async throws -> Void
+    @State private var job: Job?
+    @State private var jobRunning = false
+    @State private var jobFailure: String?
+    @State private var took: Double?
 
     @State private var prompt = ""
     @State private var asking = false
@@ -20,7 +26,12 @@ public struct TryView: View {
     public init(model: String?, problem: String?,
                 answer: AdminClient.Answer? = nil,
                 ask: @escaping @MainActor (String) async throws -> AdminClient.Answer,
-                openModels: @escaping () -> Void) {
+                openModels: @escaping () -> Void,
+                job: Job? = nil, took: Double? = nil,
+                runJob: @escaping @MainActor (@escaping @MainActor (Job) -> Void) async throws -> Void = { _ in }) {
+        self.runJob = runJob
+        _job = State(initialValue: job)
+        _took = State(initialValue: took)
         self.model = model
         self.problem = problem
         self.ask = ask
@@ -31,70 +42,68 @@ public struct TryView: View {
     private var ready: Bool { model != nil && problem == nil }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            Form {
-                Section {
-                    TextField("Question", text: $prompt,
-                              prompt: Text("What's the capital of Portugal?"), axis: .vertical)
-                        .lineLimit(3...6)
-                        .labelsHidden()
-                        .focused($focused)
-                        .disabled(!ready || asking)
-                        .onSubmit(send)
+        Form {
+            Section {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Put your computers to work").font(.system(size: 13, weight: .semibold))
+                        Text("Runs 60 small sums on whichever computers are free. It takes a few seconds.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if jobRunning { ProgressView().controlSize(.small) }
+                    Button(job == nil ? "Start" : "Run Again", action: start).buttonStyle(.borderedProminent).disabled(jobRunning)
                 }
-                Section("Answer") {
-                    answerView
-                        .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+                if let job {
+                    JobPlaces(job: job)
+                    if let took {
+                        Text(String(format: "Finished in %.1f seconds on %d %@.", took, job.places.count, job.places.count == 1 ? "computer" : "computers"))
+                            .font(.system(size: 12, weight: .medium))
+                    }
                 }
-            }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .padding(.horizontal, -20)
-
-            HStack {
-                if let answer {
-                    Text("Answered by \(answer.model) on this Mac.")
-                        .font(.caption).foregroundStyle(.secondary)
+                if let jobFailure { Text(jobFailure).font(.caption).foregroundStyle(.orange) }
+            } header: { Text("A quick job") }
+            Section {
+                if ready {
+                    TextField("Question", text: $prompt, prompt: Text("What's the capital of Portugal?"), axis: .vertical)
+                        .lineLimit(2...5).labelsHidden().focused($focused).disabled(asking).onSubmit(send)
+                    if asking || failure != nil || answer != nil { answerView.frame(maxWidth: .infinity, alignment: .leading) }
+                    HStack {
+                        if let answer {
+                            Text("Answered by \(answer.model) on \(answer.by.flatMap { $0.isEmpty ? nil : $0 } ?? "this Mac").").font(.caption).foregroundStyle(.secondary)
+                        } else if let model {
+                            Text("Asks \(model), your smallest model, on your own computers.").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Ask", action: send).keyboardShortcut(.return, modifiers: .command)
+                            .disabled(asking || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                } else {
+                    HStack {
+                        Text(problem ?? "Set up a model first.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Open Models…", action: openModels)
+                    }
                 }
-                Spacer()
-                Button("Ask", action: send)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!ready || asking || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+            } header: { Text("Ask an AI model") }
         }
-        .padding(20)
+        .formStyle(.grouped)
         .frame(width: 480)
-        .frame(minHeight: 420)
-        .task {
-            // Wait a beat so the window is key, then put the cursor in the box.
-            try? await Task.sleep(for: .milliseconds(150))
-            focused = ready
-        }
-        .onChange(of: ready) { _, now in if now { focused = true } }
+        .frame(minHeight: 400)
     }
 
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "text.bubble")
-                .font(.system(size: 22))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 32)
-            VStack(alignment: .leading, spacing: 3) {
-                if let model, ready {
-                    Text("Ask \(model) anything.").font(.system(size: 13, weight: .semibold))
-                    Text("It's your smallest model, so it answers quickly. It runs on this Mac, and nothing you type leaves it.")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text(problem ?? "Set up a model first.")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Open Models…", action: openModels)
-                        .buttonStyle(.link)
-                        .font(.system(size: 12))
-                }
+    private func start() {
+        jobRunning = true; jobFailure = nil; job = nil; took = nil
+        let from = Date()
+        Task { @MainActor in
+            defer { jobRunning = false }
+            do {
+                try await runJob { job = $0 }
+                if job?.state == "done" { took = Date().timeIntervalSince(from) } else { jobFailure = "It didn't finish. Try again." }
+            } catch GatewayError.refused(_, let message) {
+                jobFailure = message.isEmpty ? "It didn't start. Try again." : message
+            } catch {
+                jobFailure = "Trace Engine isn't running. Turn it on from the menu bar."
             }
         }
     }

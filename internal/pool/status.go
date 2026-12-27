@@ -53,7 +53,10 @@ type Status struct {
 	Loaded   []string    `json:"loaded"` // models in memory
 	Models   []ModelInfo `json:"models"` // models installed
 	MemoryGB float64     `json:"memory_gb"`
-	GPU      bool        `json:"gpu"`
+	// Cores is how many processor cores the member has. 0 from a member
+	// on an older build.
+	Cores int  `json:"cores,omitempty"`
+	GPU   bool `json:"gpu"`
 	// AllowedGB is the memory the member's owner lets the others use. 0
 	// from a member on the build before rules (see EffectiveAllowedGB).
 	AllowedGB float64 `json:"allowed_gb,omitempty"`
@@ -85,6 +88,9 @@ type Status struct {
 	// is its own memory. Empty with neither, or from an older build.
 	Graphics   string `json:"graphics,omitempty"`
 	GraphicsGB int    `json:"graphics_gb,omitempty"`
+	// GPUCores is how many graphics cores it has. 0 where the system
+	// doesn't say, or from an older build.
+	GPUCores int `json:"gpu_cores,omitempty"`
 	// Features lists what the member's build can do beyond this package.
 	// Empty from a build with no extension.
 	Features []string  `json:"features,omitempty"`

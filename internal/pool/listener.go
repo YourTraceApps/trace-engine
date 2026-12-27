@@ -9,9 +9,9 @@ import (
 )
 
 // Listener serves a node's pool handler over TLS on the network, but only
-// while the node has a join or phone pairing window open, an extension
-// keeps it open, or it has members or phones. A fresh install therefore listens
-// on loopback only.
+// while the node is findable (its app is open, visible.go), has a join or
+// phone pairing window open, an extension keeps it open, or it has members
+// or phones. With none of those it listens on loopback only.
 type Listener struct {
 	n    *Node
 	addr string
@@ -41,7 +41,7 @@ func (l *Listener) Sync() error {
 		return nil
 	}
 
-	want := l.n.JoinState().Open || l.n.PhonePairingState().Open || l.n.ext.KeepOpen()
+	want := l.n.JoinState().Open || l.n.Visible() || l.n.PhonePairingState().Open || l.n.ext.KeepOpen()
 	if !want {
 		ms, err := l.n.st.Members()
 		if err != nil {

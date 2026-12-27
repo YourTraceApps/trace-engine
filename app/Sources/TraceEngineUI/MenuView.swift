@@ -30,6 +30,8 @@ public struct MenuContent {
     /// While working with other computers: which one answered last
     /// ("Last answer: …"), and the note when another model stands in.
     public var lastAnswer: String?
+    /// What this computer and the others add up to.
+    public var computers: Together?
     public var fallbackNote: String?
     /// While working with other computers: whether sharing is paused, which
     /// turns the menu's pause row into "Resume Sharing". Nil on its own.
@@ -82,6 +84,7 @@ public struct MenuActions {
     public var tryIt: (() -> Void)?
     public var checkForUpdates: (() -> Void)?
     public var remove: (ConnectedApp) -> Void
+    public var showComputers: () -> Void = {}
     public var setup: () -> Void
     public var quit: () -> Void
 
@@ -120,7 +123,23 @@ public struct MenuView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             separator
-            sectionHeader("Model")
+            if let computers = content.computers {
+                sectionHeader("Your Computers")
+                MenuRow(action: actions.showComputers) {
+                    Image(systemName: "desktopcomputer")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(width: 26, height: 26)
+                        .background(Color.accentColor.opacity(0.15), in: Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(computers.title)
+                        Text(computers.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                separator
+            }
+            sectionHeader("AI Model")
             if let d = content.download { downloadRow(d) }
             modelSection
             poolLines
@@ -188,7 +207,7 @@ public struct MenuView: View {
 
     private var statusLine: String {
         switch content.engine {
-        case .on: "On · apps you approve can use this Mac's AI"
+        case .on: "On · ready for your apps and jobs"
         case .starting: "Starting…"
         case .stopped: "Off · connected apps can't use it until you turn it on"
         case .off(let why): why

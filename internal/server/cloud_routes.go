@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -176,14 +178,17 @@ func cloudModels(cfg Config) []modelEntry {
 	for _, n := range st.Names() {
 		acct, model, _ := st.Find(n)
 		out = append(out, modelEntry{ID: cloud.Prefix + n, Object: "model", OwnedBy: "cloud",
-			Name: accountLabel(acct.Provider) + " · " + model})
+			Name: accountLabel(acct) + " · " + model})
 	}
 	return out
 }
 
 // accountLabel names an online service for people to read.
-func accountLabel(provider string) string {
-	switch provider {
+func accountLabel(a cloud.Account) string {
+	if a.Name != "" {
+		return a.Name
+	}
+	switch a.Provider {
 	case cloud.ClaudeCode:
 		return "Claude plan"
 	case cloud.Codex:
@@ -196,6 +201,9 @@ func accountLabel(provider string) string {
 		return "Google"
 	case "openrouter":
 		return "OpenRouter"
+	}
+	if u, err := url.Parse(a.BaseURL); err == nil && u.Hostname() != "" && net.ParseIP(u.Hostname()) == nil {
+		return u.Hostname()
 	}
 	return "Online"
 }
@@ -333,7 +341,7 @@ func viewOf(st cloud.Settings) cloudSettingsView {
 		if m == nil {
 			m = []string{}
 		}
-		out.Accounts = append(out.Accounts, accountView{ID: a.ID, Provider: a.Provider, Name: accountLabel(a.Provider),
+		out.Accounts = append(out.Accounts, accountView{ID: a.ID, Provider: a.Provider, Name: accountLabel(a),
 			BaseURL: a.BaseURL, Models: m, HasKey: a.APIKey != ""})
 	}
 	return out
@@ -376,6 +384,7 @@ func cloudRoutes(cfg Config, mux *http.ServeMux) {
 			return
 		}
 		var in struct {
+			Account  string `json:"account"` // an empty key means this one's
 			Provider string `json:"provider"`
 			BaseURL  string `json:"base_url"`
 			APIKey   string `json:"api_key"`
@@ -391,7 +400,8 @@ func cloudRoutes(cfg Config, mux *http.ServeMux) {
 		}
 		if in.APIKey == "" {
 			for _, a := range cfg.Cloud.Settings().Accounts {
-				if a.BaseURL == in.BaseURL && a.APIKey != "" {
+				// A saved key only ever goes to the address it was saved with.
+				if a.BaseURL == in.BaseURL && a.APIKey != "" && (in.Account == "" || a.ID == in.Account) {
 					in.APIKey = a.APIKey // listing again with the saved key
 				}
 			}

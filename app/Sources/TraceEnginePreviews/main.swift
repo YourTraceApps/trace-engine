@@ -3,6 +3,7 @@
 import AppKit
 import SwiftUI
 import TraceEngineCore
+import TraceEngineShell
 import TraceEngineUI
 
 let out = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "previews", isDirectory: true)
@@ -102,11 +103,7 @@ MainActor.assumeIsolated {
                                         picks: picks, installed: [], selected: picks[0], download: download), actions: noop)
             .background(Color(nsColor: .windowBackgroundColor))
     }
-    render(setup(.welcome), "setup-1-welcome")
-    render(setup(.ollama, ollama: .notInstalled), "setup-2-ollama")
-    render(setup(.model), "setup-3-model")
     render(setup(.model, download: .running(percent: 62, status: "pulling 3a9f")), "setup-3-downloading")
-    render(setup(.ready), "setup-4-ready")
     render(directionsSheet(), "directions")
 
     // A Form is drawn by AppKit, so this one goes through a window that is
@@ -138,4 +135,89 @@ MainActor.assumeIsolated {
     ]
     models.bigger.inUse = "bigger/qwen4-35b-a3b"
     renderForm(ModelsView(content: models, actions: actions), "models-bigger", size: NSSize(width: 520, height: 820))
+
+    models.bigger = BiggerModels()
+    models.onlineEnabled = true
+    models.online = [
+        .init(account: "claude-code", provider: "claude-code", name: "Claude plan", models: ["sonnet", "opus"], inUse: "sonnet"),
+        .init(account: "openai", provider: "openai", name: "OpenAI (work)", models: ["gpt-5.5"]),
+        .init(account: "other", provider: "other", name: "Lab server", address: "https://lab.example/v1", models: ["big-model"]),
+    ]
+    renderForm(ModelsView(content: models, actions: actions), "models-online", size: NSSize(width: 580, height: 900))
+    renderForm(OnlineEditView(online: models.online[1], offers: { _ in ["gpt-5.5", "gpt-5.5-mini", "gpt-5", "gpt-4.1", "o4"] },
+                              save: { _, _ in nil }, done: {}), "online-edit", size: NSSize(width: 460, height: 560))
+    let alone = PoolState(selfComputer: .init(id: "a", name: "MacBook Air", hardware: "32 GB of memory · Apple M4", memoryGB: 32, cores: 10, graphics: "Apple M4", gpuCores: 10),
+                          members: [], join: .init())
+    let group = PoolState(selfComputer: alone.selfComputer, members: [
+        .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, hardware: "24 GB of memory · Apple M4 Pro", cores: 12, graphics: "Apple M4 Pro", gpuCores: 16)),
+        .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 1, memoryGB: 32, sharing: true, cores: 16, graphics: "GeForce RTX 3060", graphicsGB: 12)),
+    ], join: .init(), jobs: true)
+    let jobs = [Job(id: "1", name: "Holiday photos", state: "running", pieces: 1200, done: 812, secondsLeft: 48,
+                    computers: ["Mac mini", "Studio PC", "This Mac"],
+                    places: [.init(id: "b", name: "Mac mini", running: 6, done: 318), .init(id: "c", name: "Studio PC", running: 8, done: 402),
+                             .init(id: "", name: "MacBook Air", running: 4, done: 92)])]
+    let near = Around(computers: [.init(id: "d", name: "Old MacBook Pro")], others: [.init(id: "192.0.2.4", name: "Kitchen iMac")])
+    let finished = [Job(id: "2", name: "Lecture scans", state: "done", pieces: 240, done: 240, computers: ["Mac mini", "Studio PC"],
+                        places: [.init(id: "b", name: "Mac mini", running: 0, done: 96), .init(id: "c", name: "Studio PC", running: 0, done: 144)])]
+    renderForm(jobsPreview(jobs + finished, group), "jobs", size: NSSize(width: 580, height: 760))
+    let tried = Job(id: "3", name: "Try It", state: "done", pieces: 60, done: 60, computers: [], places: [
+        .init(id: "b", name: "Mac mini", running: 0, done: 24), .init(id: "c", name: "Studio PC", running: 0, done: 27), .init(id: "", name: "This Mac", running: 0, done: 9)])
+    renderForm(TryView(model: "llama3.2:3b", problem: nil, answer: .init(model: "llama3.2:3b", reply: "The capital of Portugal is Lisbon.", by: "Mac mini"),
+                       ask: { _ in .init(model: "", reply: "") }, openModels: {}, job: tried, took: 2.4), "try", size: NSSize(width: 480, height: 470))
+    var spread = models
+    spread.bigger = BiggerModels()
+    spread.online = Array(models.online.prefix(1).map { var o = $0; o.inUse = nil; return o })
+    spread.elsewhere = [.init(id: "c", computer: "Studio PC", models: ["qwen3.8:27b"])]
+    spread.elsewhereInUse = "qwen3.8:27b"
+    spread.suitsThisMac = rec.name
+    renderForm(ModelsView(content: spread, actions: actions), "models-spread", size: NSSize(width: 580, height: 900))
+    // Product pictures: the real screens in a window, with example computers.
+    @MainActor func product(_ view: some View, _ name: String, title: String, size: NSSize, dark: Bool) {
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        w.title = title
+        w.contentView = host
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        guard let frame = host.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+        frame.cacheDisplay(in: frame.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name + ".png"))
+        print("wrote \(name).png")
+    }
+    let home = PoolState(selfComputer: alone.selfComputer, members: [
+        .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, cores: 12, graphics: "Apple M4 Pro", gpuCores: 16)),
+        .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 0, memoryGB: 64, sharing: true, cores: 16, graphics: "GeForce RTX 4070", graphicsGB: 12)),
+        .init(id: "e", name: "Home server", status: .init(away: false, busy: 1, memoryGB: 128, sharing: true, cores: 32, graphics: "Radeon RX 7900 XTX", graphicsGB: 24)),
+    ], join: .init(), jobs: true)
+    let big = [Job(id: "9", name: "2,400 holiday photos", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
+        .init(id: "e", name: "Home server", running: 0, done: 702), .init(id: "b", name: "Mac mini", running: 6, done: 318),
+        .init(id: "c", name: "Studio PC", running: 8, done: 428), .init(id: "", name: "MacBook Air", running: 4, done: 64)])]
+    var fleet = spread
+    fleet.online = []
+    fleet.elsewhere = [.init(id: "e", computer: "Home server", models: ["gpt-oss:120b", "qwen3.8:27b"]),
+                       .init(id: "c", computer: "Studio PC", models: ["gemma4:12b"]),
+                       .init(id: "b", computer: "Mac mini", models: ["gpt-oss:20b"])]
+    fleet.elsewhereInUse = "gpt-oss:120b"
+    for dark in [false, true] {
+        let end = dark ? "-dark" : ""
+        product(computersPreview(home, near, jobs: big), "product-computers" + end, title: "Computers", size: NSSize(width: 580, height: 560), dark: dark)
+        product(jobsPreview(big + finished, home), "product-jobs" + end, title: "Jobs", size: NSSize(width: 580, height: 560), dark: dark)
+        product(ModelsView(content: fleet, actions: actions), "product-models" + end, title: "AI Models", size: NSSize(width: 580, height: 560), dark: dark)
+    }
+    renderForm(computersPreview(alone, near), "computers-alone", size: NSSize(width: 580, height: 620))
+    renderForm(computersPreview(group, near, jobs: jobs), "computers-group", size: NSSize(width: 580, height: 1100))
+    renderForm(SetupView(content: SetupContent(step: .computers, mac: mac, ollama: .ready, recommended: rec, installed: [], selected: nil, download: .idle),
+                         actions: SetupActions(next: {}, getOllama: {}, openOllama: {}, select: { _ in }, chooseUse: { _ in }, downloadLink: { _ in }, download: {}, cancelDownload: {}, finish: {}),
+                         computersView: setupComputersPreview(alone, near)), "setup-2-computers", size: NSSize(width: 560, height: 580))
+    for (step, name) in [(SetupContent.Step.welcome, "setup-1-welcome"), (.ollama, "setup-3-engine"), (.model, "setup-4-model"), (.ready, "setup-5-ready")] {
+        renderForm(setup(step, ollama: step == .ollama ? .notInstalled : .ready), name, size: NSSize(width: 560, height: 580))
+    }
+    let back = Color(nsColor: .windowBackgroundColor)
+    render(ConnectRequestView(from: "MacBook Air", step: .match(code: "W3P-HKT"), answer: { _, _ in }, done: {}).background(back), "connect-asked")
+    render(ConnectingView(name: "Mac mini", step: .match(code: "W3P-HKT"), approve: {}, again: {}, close: {}).background(back), "connect-match")
+    render(ConnectingView(name: "Mac mini", step: .waiting(code: "W3P-HKT"), approve: {}, again: {}, close: {}).background(back), "connect-waiting")
+    render(ConnectingView(name: "Mac mini", step: .connected, approve: {}, again: {}, close: {}).background(back), "connect-done")
+    var together = on
+    together.computers = Together(group)
+    render(menu(together), "menu-computers")
 }

@@ -25,11 +25,13 @@ func ollamaStatus(cfg Config, system func() models.System) pool.StatusSource {
 	return func(ctx context.Context) pool.Status {
 		s := pool.Status{
 			MemoryGB: memoryGB(cfg, system),
+			Cores:    runtime.NumCPU(),
 			GPU:      hasGPU(),
 			Loaded:   []string{},
 			Models:   []pool.ModelInfo{},
 		}
 		s.Graphics, s.GraphicsGB = graphics(system())
+		s.GPUCores = system().GPUCores
 		octx, cancel := context.WithTimeout(ctx, ollamaWait)
 		defer cancel()
 		if loaded, err := cfg.Ollama.Ps(octx); err == nil {
@@ -77,14 +79,18 @@ func hardwareLine(memoryGB float64, card string, cardGB int) string {
 	if memoryGB >= 1 && memoryGB < 1<<20 {
 		parts = append(parts, fmt.Sprintf("%.0f GB of memory", memoryGB))
 	}
-	plain := card != "" && len(card) <= 80 && strings.IndexFunc(card, func(r rune) bool { return r < ' ' || r > '~' }) < 0
-	if plain {
+	if plainCard(card) {
 		if cardGB > 0 && cardGB < 1<<20 {
 			card = fmt.Sprintf("%s (%d GB)", card, cardGB)
 		}
 		parts = append(parts, card)
 	}
 	return strings.Join(parts, " · ")
+}
+
+// plainCard is whether a card's name is plain text of a sensible length.
+func plainCard(card string) bool {
+	return card != "" && len(card) <= 80 && strings.IndexFunc(card, func(r rune) bool { return r < ' ' || r > '~' }) < 0
 }
 
 // hasGPU reports whether Ollama can use a GPU here: Apple silicon always,
@@ -99,4 +105,22 @@ func hasGPU() bool {
 	}
 	_, err := os.Stat("/proc/driver/nvidia/version")
 	return err == nil
+}
+
+// memberHas is whether a computer that is here now has the model.
+func memberHas(n *pool.Node, model string) bool {
+	if n == nil {
+		return false
+	}
+	for _, ms := range n.Live() {
+		if ms.Away {
+			continue
+		}
+		for _, m := range ms.Status.Models {
+			if m.Name == pool.CanonicalModel(model) {
+				return true
+			}
+		}
+	}
+	return false
 }

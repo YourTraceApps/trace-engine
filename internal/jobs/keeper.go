@@ -109,8 +109,8 @@ type job struct {
 	pieces []*piece
 	queue  []*piece
 	counts [4]int
-	took   time.Duration // of finished pieces together
-	by     map[string]string
+	took   time.Duration     // of finished pieces together
+	by     map[string]*Place // the computers it has run on, by ID
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -129,9 +129,20 @@ type View struct {
 	Running   int        `json:"running"`
 	// SecondsLeft is an estimate from the pieces finished so far; nil
 	// until there is one.
-	SecondsLeft *int         `json:"seconds_left,omitempty"`
-	Computers   []string     `json:"computers,omitempty"`
-	Errors      []PieceError `json:"errors,omitempty"`
+	SecondsLeft *int     `json:"seconds_left,omitempty"`
+	Computers   []string `json:"computers,omitempty"`
+	// Where is what each of those computers has done and is doing.
+	Where  []Place      `json:"where,omitempty"`
+	Errors []PieceError `json:"errors,omitempty"`
+}
+
+// Place is one computer's part in a job.
+type Place struct {
+	// ID is the member's, or "" for this computer.
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Running int    `json:"running"`
+	Done    int    `json:"done"`
 }
 
 // PieceError is why a piece failed.
@@ -199,7 +210,7 @@ func (k *Keeper) nudge() {
 func (k *Keeper) Create(s Spec) (string, error) {
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
-	j := &job{id: hex.EncodeToString(b), spec: s, hash: Hash(s.Program), at: time.Now().UTC(), by: map[string]string{}}
+	j := &job{id: hex.EncodeToString(b), spec: s, hash: Hash(s.Program), at: time.Now().UTC(), by: map[string]*Place{}}
 	j.spec.Program = nil // read from disk for each piece that needs it
 	j.dir = filepath.Join(k.dir, j.id)
 	if err := os.Mkdir(j.dir, 0o700); err != nil {
@@ -381,10 +392,15 @@ func (j *job) view() View {
 		s := int((j.took / time.Duration(v.Done) * time.Duration(left) / time.Duration(v.Running)).Seconds() + 0.5)
 		v.SecondsLeft = &s
 	}
-	for _, name := range j.by {
-		v.Computers = append(v.Computers, name)
+	for _, p := range j.by {
+		v.Where = append(v.Where, *p)
+		v.Computers = append(v.Computers, p.Name)
 	}
 	sort.Strings(v.Computers)
+	sort.Slice(v.Where, func(a, b int) bool {
+		x, y := v.Where[a], v.Where[b]
+		return x.Name < y.Name || x.Name == y.Name && x.ID < y.ID
+	})
 	for _, p := range j.pieces {
 		if p.state == failed && len(v.Errors) < maxErrors {
 			v.Errors = append(v.Errors, PieceError{p.n, p.name, p.message, p.stderr})
@@ -435,7 +451,11 @@ func (k *Keeper) pump() {
 			switch {
 			case w != nil:
 				k.busy[w.ID]++
-				j.by[w.ID] = w.Name
+				if j.by[w.ID] == nil {
+					j.by[w.ID] = &Place{ID: w.ID}
+				}
+				j.by[w.ID].Name = w.Name
+				j.by[w.ID].Running++
 				k.set(j, p, running)
 				k.tasks.Add(1)
 				go k.run(j, p, *w)
@@ -454,7 +474,8 @@ func (k *Keeper) pump() {
 	}
 }
 
-// choose picks the least loaded computer for p. room is whether any
+// choose picks the least loaded computer for p: of equals the strongest,
+// and another computer before the one its owner is sitting at. room is whether any
 // computer had a place at all; hope whether one p has not failed on exists.
 func (k *Keeper) choose(ws []Worker, p *piece, now time.Time) (best *Worker, room, hope bool) {
 	load := 0.0
@@ -466,11 +487,15 @@ func (k *Keeper) choose(ws []Worker, p *piece, now time.Time) (best *Worker, roo
 			continue
 		}
 		room = true
-		if l := float64(k.busy[w.ID]) / float64(w.Slots); untried && (best == nil || l < load) {
+		if l := float64(k.busy[w.ID]) / float64(w.Slots); untried && (best == nil || l < load || l == load && stronger(w, best)) {
 			best, load = w, l
 		}
 	}
 	return best, room, hope
+}
+
+func stronger(a, b *Worker) bool {
+	return a.Slots > b.Slots || a.Slots == b.Slots && b.ID == "" && a.ID != ""
 }
 
 // task reads p's task from disk.
@@ -519,9 +544,11 @@ func (k *Keeper) run(j *job, p *piece, w Worker) {
 	if k.busy[w.ID]--; k.busy[w.ID] <= 0 {
 		delete(k.busy, w.ID)
 	}
+	j.by[w.ID].Running--
 	var f *Failure
 	switch {
 	case err == nil:
+		j.by[w.ID].Done++
 		j.took += res.Took
 		_ = os.Remove(j.file(p.n, "in"))
 		k.set(j, p, finished)
@@ -539,6 +566,9 @@ func (k *Keeper) run(j *job, p *piece, w Worker) {
 		j.queue = append([]*piece{p}, j.queue...)
 	default:
 		k.rest[w.ID] = time.Now().Add(restFor)
+		if b := j.by[w.ID]; b.Running == 0 && b.Done == 0 {
+			delete(j.by, w.ID) // it took no part after all
+		}
 		if !errors.Is(err, ErrBusy) {
 			if p.lost++; p.lost >= lossesToStop {
 				p.message = "The computers running this piece kept going away."

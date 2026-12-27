@@ -4,12 +4,14 @@
 
 Pooling is for computers you own, on the same network.
 
-1. On one computer choose **Add a Computer**, on the other **Join Your
-   Other Computers**. They find each other on the local network.
+1. While its app is open, each computer announces its name on the local
+   network, unless you turn that off. Press **Connect** beside the other
+   one. A server with no screen is announced only during
+   `trace-engine join`.
 2. Both show the same six-character code. You confirm it on each.
 3. From then on they recognise each other by certificate. Each computer
    pins the other's and talks to it over TLS on port 47632, which is open
-   only while pairing or while the computer is in a pool.
+   only while the computer can be found or is in a pool.
 
 When an app asks for a model, the gateway answers on this computer if it
 can, and otherwise sends the question to a paired computer that has the

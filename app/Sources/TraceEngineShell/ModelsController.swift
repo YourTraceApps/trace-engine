@@ -35,7 +35,11 @@ final class ModelsController {
                 return try await ModelSearch().search(text, memoryGB: memory, everyone: everyone)
             })
         a.chooseOnline = { [weak self] m in self?.after { try await $0.setDefaultModel(m) } }
-        a.setOnlineModel = { [weak self] account, m in self?.after { try await $0.saveCloud(models: [m], account: account) } }
+        a.orderOnline = { [weak self] ids in self?.after { try await $0.saveCloud(order: ids) } }
+        a.onlineOffers = { [weak self] o in
+            (try? await self?.client.checkOnline(provider: o.provider, baseURL: o.address, key: "", account: o.account)) ?? []
+        }
+        a.saveOnline = { [weak self] o, key in await self?.saveOnline(o, newKey: key) }
         a.setOnlineAsks = { [weak self] ask in self?.after { try await $0.saveCloud(sendWithoutAsking: !ask) } }
         a.setOnlineEnabled = { [weak self] on in self?.after { try await $0.saveCloud(enabled: on) } }
         a.removeOnline = { [weak self] account in self?.after { try await $0.saveCloud(remove: account) } }
@@ -45,6 +49,7 @@ final class ModelsController {
         a.downloadBigger = { [weak self] m in self?.changeBigger { try await $0.downloadBigger(m.name) } }
         a.removeBigger = { [weak self] m in self?.changeBigger { try await $0.deleteBigger(m.name) } }
         a.useBigger = { [weak self] m in self?.changeBigger { try await $0.setDefaultModel(m.name) } }
+        a.useElsewhere = { [weak self] m in self?.after { try await $0.setDefaultModel(m) } }
         a.openKeyPage = { NSWorkspace.shared.open($0) }
         return a
     }
@@ -94,7 +99,7 @@ final class ModelsController {
             guard let pick = service.recommend(list) else {
                 return "That works, but the service offered no models to chat with."
             }
-            try await client.saveCloud(enabled: true, provider: service.id, baseURL: service.baseURL,
+            try await client.saveCloud(enabled: true, add: !service.isPlan, provider: service.id, baseURL: service.baseURL,
                                        models: [pick], apiKey: service.isPlan ? "" : key)
             // The first online model set up becomes nothing special; the
             // person picks one in "Model in use" when they want it for all apps.
@@ -107,10 +112,30 @@ final class ModelsController {
         }
     }
 
-    /// The Models view, for embedding in setup. It is the same view as the
-    /// window's, so the two cannot drift apart.
-    func embeddedView() -> some View {
-        ModelsRoot(controller: self, actions: makeActions())
+    /// Saves what the person changed about a service. A new key or address
+    /// is tried first, so a mistake never replaces one that works.
+    func saveOnline(_ o: ModelsContent.Online, newKey: String?) async -> String? {
+        let old = content.online.first { $0.account == o.account }
+        do {
+            if !o.isPlan, newKey != nil || old?.address != o.address {
+                guard let newKey else { return "Paste the key for the new address too." }
+                _ = try await client.checkOnline(provider: o.provider, baseURL: o.address, key: newKey)
+            }
+            try await client.saveCloud(name: o.name == old?.name ? nil : o.name, baseURL: o.isPlan ? nil : o.address,
+                                       models: o.models, apiKey: newKey, account: o.account)
+            await reload()
+            return nil
+        } catch GatewayError.refused(_, let msg) {
+            return msg.prefix(1).uppercased() + msg.dropFirst()
+        } catch {
+            return "Trace Engine needs to be on to save this."
+        }
+    }
+
+    /// The Models view, for embedding in setup and Settings. It is the same
+    /// view as the window's, so the two cannot drift apart.
+    func embeddedView(engine: AnyView? = nil) -> some View {
+        ModelsRoot(controller: self, actions: makeActions(), engine: engine)
     }
 
     func show() {
@@ -143,15 +168,9 @@ final class ModelsController {
         if let models = try? await client.models() { content.installed = models }
         let chosen = (try? await client.status())?.chosenModel
         if let c = try? await client.cloudSettings() {
-            var list: [ModelsContent.Online] = []
-            for acct in c.accounts where acct.usable {
-                guard let m = acct.models.first else { continue }
-                let svc = OnlineService.saved(id: acct.provider, baseURL: acct.baseURL)
-                let label = svc.map { $0.isPlan ? "\($0.name), through \($0.tool ?? "")" : $0.name } ?? acct.name
-                var choices = (try? await client.checkOnline(provider: acct.provider, baseURL: acct.baseURL, key: "")) ?? []
-                if !choices.contains(m) { choices.insert(m, at: 0) }
-                list.append(.init(account: acct.id, name: m, service: label, choices: choices,
-                                  inUse: chosen == "cloud/\(acct.id)/\(m)"))
+            let list = c.accounts.filter(\.usable).map { acct in
+                ModelsContent.Online(account: acct.id, provider: acct.provider, name: acct.name, address: acct.baseURL,
+                                     models: acct.models, inUse: acct.models.first { chosen == "cloud/\(acct.id)/\($0)" })
             }
             content.online = list
             content.onlineEnabled = c.enabled
@@ -166,6 +185,14 @@ final class ModelsController {
             content.memoryGB = info.system.memoryGB
             content.suitsThisMac = info.recommended?.name
         }
+        // What the other computers have that this Mac doesn't.
+        let here = Set(content.installed.map(\.name))
+        content.elsewhere = ((try? await client.pool())?.members ?? []).compactMap { m in
+            guard let s = m.status, !s.away else { return nil }
+            let models = s.models.filter { !here.contains($0) }.sorted()
+            return models.isEmpty ? nil : .init(id: m.id, computer: m.name, models: models)
+        }
+        content.elsewhereInUse = chosen.flatMap { c in content.elsewhere.contains { $0.models.contains(c) } ? c : nil }
         content.bigger = (try? await client.bigger()) ?? BiggerModels()
         followBigger()
         let names = content.installed.map(\.name) + content.recommended.map(\.name)
@@ -263,7 +290,8 @@ final class ModelsController {
 struct ModelsRoot: View {
     let controller: ModelsController
     let actions: ModelsActions
-    var body: some View { ModelsView(content: shown, actions: actions) }
+    var engine: AnyView?
+    var body: some View { ModelsView(content: shown, actions: actions, engine: engine) }
 
     /// File imports run here; downloads come from the shared Downloads.
     private var shown: ModelsContent {

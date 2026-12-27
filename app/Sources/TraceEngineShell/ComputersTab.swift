@@ -13,13 +13,18 @@ public final class ComputersController {
         case choosing
         case check(NearbyComputer, code: String)
         case approving(NearbyComputer, code: String)
+        case connected(NearbyComputer)
+        case failed(NearbyComputer, String)
     }
 
     private let client: AdminClient
     public private(set) var pool: PoolState?
-    private(set) var nearby: [NearbyComputer] = []
+    /// The computers on this network, and the others seen there. One that
+    /// was there moments ago stays, since an announcement can go missing.
+    private(set) var around = Around()
+    private(set) var looked = false
+    private var lastSeen: [String: Date] = [:]
     private(set) var addStep: AddStep = .choosing
-    private(set) var addError: String?
     private(set) var joinError: String?
     private(set) var listError: String?
     /// The computer that asked to add this one. Once joined the gateway no
@@ -45,6 +50,9 @@ public final class ComputersController {
     private(set) var qrImage: CGImage?
 
     init(client: AdminClient) { self.client = client }
+
+    /// Sample data, for the preview tool.
+    func sample(_ pool: PoolState, _ around: Around) { self.pool = pool; self.around = around; looked = true }
 
     // MARK: For an edition (see Edition)
 
@@ -86,28 +94,42 @@ public final class ComputersController {
         }
     }
 
-    /// Looks for computers waiting to be added, while the Add sheet shows them.
-    func pollNearby() async {
+    /// Looks around the network while the tab is showing.
+    func pollAround() async {
         while !Task.isCancelled {
-            if addStep == .choosing, let list = try? await client.nearby() { nearby = list }
-            try? await Task.sleep(for: .seconds(1))
+            if !showAdd, let now = try? await client.around() {
+                let at = Date()
+                func keep(_ new: [NearbyComputer], _ old: [NearbyComputer], but gone: Set<String> = []) -> [NearbyComputer] {
+                    for c in new { lastSeen[c.id] = at }
+                    let still = old.filter { c in
+                        !new.contains { $0.id == c.id } && !gone.contains(c.name) && at.timeIntervalSince(lastSeen[c.id] ?? .distantPast) < 20
+                    }
+                    return (new + still).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                }
+                let mine = Set((pool?.members ?? []).map(\.id))
+                let ready = keep(now.computers, around.computers).filter { !mine.contains($0.id) }
+                around = Around(computers: ready, others: keep(now.others, around.others, but: Set(ready.map(\.name))))
+                looked = true
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    func setFindable(_ on: Bool) {
+        Task {
+            do { try await client.setFindable(on); listError = nil } catch { listError = Self.words(error) }
+            await refresh()
         }
     }
 
     // MARK: Adding a computer
 
-    func beginAdd() {
-        addStep = .choosing
-        addError = nil
-        nearby = []
-        showAdd = true
-    }
-
     /// One hello at a time: a second choice while one runs is ignored.
     func choose(_ computer: NearbyComputer) {
-        guard choosing == nil, addStep == .choosing else { return }
-        addError = nil
+        guard choosing == nil else { return }
+        addStep = .choosing
         choosing = computer
+        showAdd = true
         helloTask = Task {
             defer { if !Task.isCancelled { choosing = nil } } // cancelAdd clears it itself
             do {
@@ -117,7 +139,7 @@ public final class ComputersController {
             } catch is CancellationError {
             } catch {
                 if Task.isCancelled { return }
-                addError = Self.words(error)
+                addStep = .failed(computer, Self.words(error))
             }
         }
     }
@@ -125,16 +147,15 @@ public final class ComputersController {
     func approve() {
         guard case let .check(computer, code) = addStep else { return }
         addStep = .approving(computer, code: code)
-        addError = nil
         approveTask = Task {
             do {
                 try await client.approveComputer(computer.id)
-                showAdd = false
+                around.computers.removeAll { $0.id == computer.id }
+                addStep = .connected(computer)
             } catch is CancellationError {
             } catch {
                 if Task.isCancelled { return }
-                addError = Self.words(error)
-                addStep = .choosing
+                addStep = .failed(computer, Self.words(error))
             }
             await refresh()
         }
@@ -385,6 +406,7 @@ public final class ComputersController {
 
 struct ComputersTab: View {
     @Bindable var computers: ComputersController
+    var jobs: [Job] = []
 
     private var edition: Edition { Edition.current }
     /// False when computers are not removed here.
@@ -393,38 +415,25 @@ struct ComputersTab: View {
     var body: some View {
         Form {
             if let top = edition.computersTop?(computers) { top }
-            Section {
-                row("This Mac", detail: [computers.pool?.selfComputer.name, computers.pool?.selfComputer.hardware]
-                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), remove: nil)
-                ForEach(computers.pool?.members ?? []) { member in
-                    row(member.name, detail: member.status?.hardware, status: Self.status(member),
-                        remove: removable ? { computers.remove(member) } : nil)
+            if let pool = computers.pool {
+                Section {
+                    ComputerMap(together: Together(pool, jobs: jobs), remove: removable ? { machine in
+                        if let member = pool.members.first(where: { $0.id == machine.id }) { computers.remove(member) }
+                    } : nil)
+                    notes
                 }
-                if computers.pool?.members.isEmpty ?? true {
-                    Text("Use your other computers too.").foregroundStyle(.secondary)
-                }
-                if let line = computers.pool?.lastAnswerLine(thisComputer: "This Mac") {
-                    Text(line).font(.caption).foregroundStyle(.secondary)
-                }
-                if let note = computers.pool?.fallbackNote {
-                    Text(note).font(.caption).foregroundStyle(.secondary)
-                }
-                if let err = computers.listError {
-                    Text(err).font(.caption).foregroundStyle(.orange)
-                }
-            } header: {
-                Text("Your computers")
             }
+            NetworkSection(computers: computers)
             if let pool = computers.pool, !pool.members.isEmpty {
                 sharesSection(pool)
             }
             phonesSection
-            addSection
         }
         .formStyle(.grouped)
         .task { await computers.poll() }
+        .task { await computers.pollAround() }
         .sheet(isPresented: $computers.showAdd, onDismiss: { computers.cancelAdd() }) {
-            AddComputerSheet(computers: computers)
+            ConnectSheet(computers: computers)
         }
         .sheet(isPresented: $computers.showPhone, onDismiss: { computers.endPhone() }) {
             PhoneSheet(computers: computers)
@@ -442,19 +451,15 @@ struct ComputersTab: View {
         }
     }
 
-    /// The add buttons, or what an edition shows in their place.
-    @ViewBuilder private var addSection: some View {
-        if let own = edition.addButtons?(computers) {
-            own
-        } else {
-            Section {
-                HStack {
-                    Button("Add a Computer…") { computers.beginAdd() }
-                    Button("Join Your Other Computers…") { computers.beginJoin() }
-                    Spacer()
-                }
-                if let more = edition.afterAdd?(computers) { more }
-            }
+    @ViewBuilder private var notes: some View {
+        if let line = computers.pool?.lastAnswerLine(thisComputer: "This Mac") {
+            Text(line).font(.caption).foregroundStyle(.secondary)
+        }
+        if let note = computers.pool?.fallbackNote {
+            Text(note).font(.caption).foregroundStyle(.secondary)
+        }
+        if let err = computers.listError {
+            Text(err).font(.caption).foregroundStyle(.orange)
         }
     }
 
@@ -497,12 +502,6 @@ struct ComputersTab: View {
         }
     }
 
-    /// "Ready" or "Away", plus "Answering" while it is busy; or why it isn't
-    /// taking work, and its download.
-    private static func status(_ member: PoolState.Member) -> String? {
-        member.status?.stateText
-    }
-
     private func sharesSection(_ pool: PoolState) -> some View {
         // Rules someone else sets are shown, not changed here, except
         // pausing.
@@ -538,7 +537,7 @@ struct ComputersTab: View {
             Toggle(isOn: Binding(get: { pool.jobs }, set: { computers.setJobs($0) })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Run jobs for your other computers")
-                    Text("They can give this Mac programs to run. Each runs sealed off: it can't see your files or the network.")
+                    Text("On once you connect a computer. Each job runs sealed off: it can't see your files or the network.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -563,99 +562,32 @@ struct ComputersTab: View {
             }
         }
     }
-
-    private func row(_ title: String, detail: String?, status: String? = nil, remove: (() -> Void)?) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "desktopcomputer").foregroundStyle(.secondary).frame(width: 24)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                if let detail, !detail.isEmpty {
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if let status {
-                Text(status).font(.caption).foregroundStyle(.secondary)
-            }
-            if let remove {
-                Button("Remove", role: .destructive, action: remove).controlSize(.small)
-            }
-        }
-    }
 }
 
-private struct AddComputerSheet: View {
+private struct ConnectSheet: View {
     @Bindable var computers: ComputersController
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            switch computers.addStep {
-            case .choosing:
-                Text("Add a Computer").font(.system(size: 15, weight: .semibold))
-                if computers.nearby.isEmpty {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("Looking for computers that are waiting. On the other computer, open Settings › Computers and choose Join Your Other Computers.")
-                            .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(computers.nearby) { c in
-                            Button { computers.choose(c) } label: {
-                                HStack {
-                                    Image(systemName: "desktopcomputer").foregroundStyle(.secondary)
-                                    Text(c.name)
-                                    Spacer()
-                                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                                }
-                                .padding(.vertical, 8).padding(.horizontal, 10)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(computers.choosing != nil)
-                            if c.id != computers.nearby.last?.id { Divider() }
-                        }
-                    }
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous).strokeBorder(Theme.rule))
-                    if let c = computers.choosing {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text("Asking \(c.name) for a code…")
-                                .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            case let .check(computer, code):
-                Text("Check that \(Text(computer.name).bold()) shows \(Text(code).bold()).")
-                    .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                codeBox(code)
-            case let .approving(computer, code):
-                Text("Check that \(Text(computer.name).bold()) shows \(Text(code).bold()).")
-                    .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-                codeBox(code)
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Waiting for \(computer.name) to confirm…").font(.system(size: 12.5)).foregroundStyle(.secondary)
-                }
-            }
-            if let err = computers.addError {
-                Text(err).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 10) {
-                Spacer()
-                Button("Cancel") { computers.cancelAdd() }
-                    .keyboardShortcut(.cancelAction).controlSize(.large)
-                if case .check = computers.addStep {
-                    Button("Approve") { computers.approve() }
-                        .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).controlSize(.large)
-                }
-            }
+        ConnectingView(name: name, step: step, approve: { computers.approve() },
+                       again: { if case let .failed(c, _) = computers.addStep { computers.choose(c) } },
+                       close: { computers.cancelAdd() })
+    }
+
+    private var name: String {
+        switch computers.addStep {
+        case .choosing: computers.choosing?.name ?? "the other computer"
+        case let .check(c, _), let .approving(c, _), let .connected(c), let .failed(c, _): c.name
         }
-        .padding(20)
-        .frame(width: 380)
-        .task { await computers.pollNearby() }
+    }
+
+    private var step: ConnectingView.Step {
+        switch computers.addStep {
+        case .choosing: .asking
+        case let .check(_, code): .match(code: code)
+        case let .approving(_, code): .waiting(code: code)
+        case .connected: .connected
+        case let .failed(_, why): .failed(why)
+        }
     }
 }
 
@@ -664,12 +596,12 @@ private struct JoinSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Join Your Other Computers").font(.system(size: 15, weight: .semibold))
+            Text("Wait to Be Connected").font(.system(size: 15, weight: .semibold))
             switch computers.joinStep {
             case .waiting:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("On one of your other computers, open Settings › Computers and choose Add a Computer.")
+                    Text("On one of your other computers, open Settings › Computers and press Connect beside this one.")
                         .font(.system(size: 12.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -697,7 +629,7 @@ private struct JoinSheet: View {
                     Text(message).font(.system(size: 12.5)).foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("This Mac stopped waiting. Close this and choose Join Your Other Computers again.")
+                    Text("This Mac stopped waiting. Close this and choose Wait to Be Connected again.")
                         .font(.system(size: 12.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -822,4 +754,125 @@ private func codeBox(_ code: String) -> some View {
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.rule))
         .textSelection(.enabled)
+}
+
+/// The Computers tab with sample data, for the preview tool.
+@MainActor
+public func computersPreview(_ pool: PoolState, _ around: Around, jobs: [Job] = []) -> some View {
+    let c = ComputersController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))))
+    c.sample(pool, around)
+    return ComputersTab(computers: c, jobs: jobs)
+}
+
+/// The computers on this network, in Settings and in setup.
+struct NetworkSection: View {
+    let computers: ComputersController
+    private var edition: Edition { Edition.current }
+
+    /// Every computer on this network, ready to connect with one click, or
+    /// what an edition shows in its place.
+    @ViewBuilder var body: some View {
+        if let own = edition.addButtons?(computers) {
+            own
+        } else {
+            Section {
+                ForEach(computers.around.computers) { c in
+                    HStack(spacing: 10) {
+                        Image(systemName: computerSymbol(c.name)).foregroundStyle(Color.accentColor).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(c.name)
+                            Text("Ready to connect").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Connect") { computers.choose(c) }
+                            .buttonStyle(.borderedProminent).controlSize(.small)
+                            .disabled(computers.choosing != nil)
+                    }
+                }
+                ForEach(computers.around.others) { c in
+                    HStack(spacing: 10) {
+                        Image(systemName: computerSymbol(c.name)).foregroundStyle(.tertiary).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(c.name).foregroundStyle(.secondary)
+                            Text("Open Trace Engine on it to connect").font(.caption).foregroundStyle(.tertiary)
+                        }
+                        Spacer()
+                    }
+                }
+                if computers.around.computers.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small).frame(width: 24)
+                        Text(computers.looked
+                             ? "Open Trace Engine on another computer on this Wi-Fi and it appears here."
+                             : "Looking around your network…")
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let pool = computers.pool {
+                    Toggle(isOn: Binding(get: { pool.findable }, set: { computers.setFindable($0) })) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Let other computers find this Mac")
+                            Text("They see its name while Trace Engine is open. Connecting always asks you first.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    // The older way: this Mac waits by itself for a while.
+                    if !pool.findable || edition.joinWaiting != nil {
+                        HStack {
+                            Button("Wait to Be Connected…") { computers.beginJoin() }
+                            Spacer()
+                        }
+                    }
+                }
+                if let more = edition.afterAdd?(computers) { more }
+            } header: {
+                Text("On your network")
+            }
+        }
+    }
+}
+
+
+/// Setup's own step for connecting computers: the same live list.
+struct SetupComputers: View {
+    @Bindable var computers: ComputersController
+
+    var body: some View {
+        Form {
+            if let pool = computers.pool, !pool.members.isEmpty {
+                Section("Working with this Mac") {
+                    ForEach(pool.members) { m in
+                        Label(m.name, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                }
+            }
+            NetworkSection(computers: computers)
+            if let pool = computers.pool, edition.rulesSetBy?(pool) == nil {
+                Section {
+                    Toggle(isOn: Binding(get: { pool.jobs }, set: { computers.setJobs($0) })) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Let them run jobs on this Mac")
+                            Text("Each program runs sealed off: it can't see your files or the network.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await computers.poll() }
+        .task { await computers.pollAround() }
+        .sheet(isPresented: $computers.showAdd, onDismiss: { computers.cancelAdd() }) { ConnectSheet(computers: computers) }
+        .sheet(isPresented: $computers.showJoin, onDismiss: { computers.endJoin() }) { JoinSheet(computers: computers) }
+    }
+
+    private var edition: Edition { Edition.current }
+}
+
+/// Setup's computers step with sample data, for the preview tool.
+@MainActor
+public func setupComputersPreview(_ pool: PoolState, _ around: Around) -> AnyView {
+    let c = ComputersController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))))
+    c.sample(pool, around)
+    return AnyView(SetupComputers(computers: c))
 }

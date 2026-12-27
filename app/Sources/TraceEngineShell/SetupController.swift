@@ -22,6 +22,8 @@ final class SetupController {
 
     /// The Models window's controller: setup's model step is its view.
     @ObservationIgnored weak var models: ModelsController?
+    /// The computers step is the same live list as Settings › Computers.
+    @ObservationIgnored weak var computers: ComputersController?
 
     init(client: AdminClient, downloads: Downloads) {
         self.client = client
@@ -46,9 +48,11 @@ final class SetupController {
             cancelDownload: { [weak self] in self?.cancelDownload() },
             finish: { [weak self] in self?.finish() })
         actions.back = { [weak self] in self?.back() }
-        let root = SetupRoot(controller: self, actions: actions, modelsView: nil)
+        actions.skipAI = { [weak self] in self?.content.step = .ready }
+        let root = SetupRoot(controller: self, actions: actions, modelsView: nil,
+                             computersView: computers.map { AnyView(SetupComputers(computers: $0)) })
         let w = window ?? {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 520),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 580),
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
@@ -107,7 +111,8 @@ final class SetupController {
 
     private func next() {
         switch content.step {
-        case .welcome:
+        case .welcome: content.step = .computers
+        case .computers:
             if content.ollama == .ready {
                 content.step = .model
             } else {
@@ -122,8 +127,9 @@ final class SetupController {
 
     private func back() {
         switch content.step {
-        case .ollama: content.step = .welcome
-        case .model: content.step = content.neededOllama ? .ollama : .welcome
+        case .computers: content.step = .welcome
+        case .ollama: content.step = .computers
+        case .model: content.step = content.neededOllama && content.ollama != .ready ? .ollama : .computers
         case .ready: content.step = .model
         case .welcome: break
         }
@@ -214,8 +220,9 @@ private struct SetupRoot: View {
     let controller: SetupController
     let actions: SetupActions
     let modelsView: AnyView?
+    let computersView: AnyView?
     var body: some View {
-        SetupView(content: shown, actions: actions, modelsView: modelsView)
+        SetupView(content: shown, actions: actions, modelsView: modelsView, computersView: computersView)
     }
 
     /// The content with the shared download's state folded in.

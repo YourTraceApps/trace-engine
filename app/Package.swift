@@ -28,7 +28,7 @@ let package = Package(
         ]),
         .executableTarget(name: "TraceEngine", dependencies: ["TraceEngineShell"]),
         // Renders the windows to PNG files with sample data, for review.
-        .executableTarget(name: "TraceEnginePreviews", dependencies: ["TraceEngineCore", "TraceEngineUI"]),
+        .executableTarget(name: "TraceEnginePreviews", dependencies: ["TraceEngineCore", "TraceEngineUI", "TraceEngineShell"]),
         .testTarget(name: "TraceEngineCoreTests", dependencies: ["TraceEngineCore"]),
     ]
 )

@@ -4,28 +4,33 @@ import TraceEngineCore
 import TraceEngineUI
 
 /// Which Settings tab is showing. The menu opens Settings on a given tab.
-enum SettingsTab: String, Hashable { case general, models, computers, apps }
+enum SettingsTab: String, Hashable { case computers, jobs, models, apps, general }
 
-/// The one place to change Trace Engine after setup: General, Models (this Mac's and online), Computers, Apps.
+/// The one place to change Trace Engine after setup: the computers first,
+/// then what they do (jobs, AI models), who may ask, and the rest.
 struct SettingsView: View {
     @Bindable var state: AppState
 
     var body: some View {
         TabView(selection: $state.settingsTab) {
-            GeneralTab(state: state)
-                .tabItem { Label("General", systemImage: "gearshape") }
-                .tag(SettingsTab.general)
-            state.modelsWindow.embeddedView()
-                .tabItem { Label("Models", systemImage: "cpu") }
-                .tag(SettingsTab.models)
-            ComputersTab(computers: state.computers)
+            ComputersTab(computers: state.computers, jobs: state.jobList)
                 .tabItem { Label("Computers", systemImage: "desktopcomputer") }
                 .tag(SettingsTab.computers)
+            JobsTab(state: state)
+                .tabItem { Label("Jobs", systemImage: "square.stack.3d.up") }
+                .tag(SettingsTab.jobs)
+            state.modelsWindow.embeddedView(engine: state.status == nil ? nil : AnyView(
+                EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })))
+                .tabItem { Label("AI Models", systemImage: "cpu") }
+                .tag(SettingsTab.models)
             AppsTab(state: state)
                 .tabItem { Label("Apps", systemImage: "app.connected.to.app.below.fill") }
                 .tag(SettingsTab.apps)
+            GeneralTab(state: state)
+                .tabItem { Label("General", systemImage: "gearshape") }
+                .tag(SettingsTab.general)
         }
-        .frame(width: 560, height: 560)
+        .frame(width: 580, height: 620)
         .task { await state.modelsWindow.reload() }
     }
 }
@@ -45,15 +50,7 @@ private struct GeneralTab: View {
                 Text("Apps you connect can only use Trace Engine while it is on.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("AI engine") {
-                if state.status != nil {
-                    EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })
-                } else {
-                    Text("Waiting for Trace Engine").foregroundStyle(.secondary)
-                }
-            }
-            Section("Status") {
-                LabeledContent("Model in use", value: state.modelInUseText)
+            Section("About") {
                 if let mac = state.mac {
                     LabeledContent("This Mac", value: "\(mac.chip) · \(mac.memoryGB) GB memory")
                 }

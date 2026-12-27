@@ -14,9 +14,10 @@ var web embed.FS
 
 // Window sizes, by view.
 var Sizes = map[string][2]int{
-	"setup":    {560, 560},
+	"setup":    {560, 620},
 	"settings": {620, 640},
 	"approve":  {500, 470},
+	"connect":  {440, 380},
 	"try":      {520, 560},
 }
 
@@ -25,6 +26,7 @@ var Titles = map[string]string{
 	"setup":    "Trace Engine",
 	"settings": "Trace Engine Settings",
 	"approve":  "Trace Engine",
+	"connect":  "Trace Engine",
 	"try":      "Try Trace Engine",
 }
 

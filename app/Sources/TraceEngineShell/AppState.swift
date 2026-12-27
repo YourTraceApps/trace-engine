@@ -20,7 +20,9 @@ final class AppState {
     private(set) var mac: SystemInfo.Mac?
     private(set) var engine = EngineState()
     private(set) var pool: PoolState?
-    var settingsTab: SettingsTab = .general
+    /// Jobs given to this Mac, newest first.
+    private(set) var jobList: [Job] = []
+    var settingsTab: SettingsTab = .computers
     var isStopped: Bool { stopped }
     /// The user turned Trace Engine off with the switch.
     private(set) var stopped = false
@@ -36,6 +38,7 @@ final class AppState {
     private var pollTask: Task<Void, Never>?
     private let approval = ApprovalPanel()
     private let cloudPanel = CloudPanel()
+    private let connectPanel = ConnectPanel()
     let setup: SetupController
     let modelsWindow: ModelsController
     let downloads: Downloads
@@ -50,8 +53,10 @@ final class AppState {
         setup = SetupController(client: client, downloads: downloads)
         modelsWindow = ModelsController(client: client, downloads: downloads)
         setup.models = modelsWindow
+        setup.computers = computers
         approval.state = self
         cloudPanel.state = self
+        connectPanel.state = self
         modelsWindow.onChange = { [weak self] in Task { await self?.refresh() } }
         downloads.onFinish = { [weak self] _ in Task { await self?.refresh(); await self?.modelsWindow.reload() } }
     }
@@ -59,7 +64,7 @@ final class AppState {
     // MARK: Gateway process
 
     /// The bundled gateway, or a path from TRACE_ENGINE_GATEWAYD for development.
-    private var gatewayBinary: URL? {
+    var gatewayBinary: URL? {
         if let path = ProcessInfo.processInfo.environment["TRACE_ENGINE_GATEWAYD"] {
             return URL(fileURLWithPath: path)
         }
@@ -77,6 +82,7 @@ final class AppState {
 
     func start() {
         applyLoginDefault()
+        folder.stopLeftoverGateway()
         if !folder.gatewayRunning() {
             launchGateway()
         }
@@ -150,6 +156,7 @@ final class AppState {
             self.cloudPending = (try? await client.cloudPending()) ?? []
             self.cloud = try? await client.cloudSettings()
             self.pool = try? await client.pool()
+            self.jobList = (try? await client.jobs()) ?? []
             gatewayUp = true
         } catch {
             gatewayUp = false
@@ -159,9 +166,25 @@ final class AppState {
         approval.update(pending.first)
         // An app approval comes first; a question waits behind it.
         cloudPanel.update(pending.isEmpty ? cloudPending.first : nil)
+        connectPanel.update(gatewayUp ? pool : nil)
     }
 
     // MARK: Actions
+
+    /// The person's answer to another computer asking to connect.
+    func answerConnect(code: String, yes: Bool) {
+        Task {
+            if yes { try? await client.confirmJoin(code: code) } else { try? await client.rejectJoin() }
+            await refresh()
+        }
+    }
+
+    /// Sample jobs, for the preview tool.
+    func sample(_ jobs: [Job], _ pool: PoolState) { jobList = jobs; self.pool = pool }
+
+    func stopJob(_ job: Job) {
+        Task { try? await client.stopJob(job.id); await refresh() }
+    }
 
     func decide(_ request: PendingRequest, approve: Bool) {
         Task {
@@ -305,17 +328,19 @@ final class AppState {
             content.download = .init(model: job.model, percent: job.percent, status: job.status)
         }
         if let c = cloud, c.enabled {
-            content.online = c.accounts.filter(\.usable).compactMap { acct in
-                guard let m = acct.models.first else { return nil }
-                let model = "cloud/\(acct.id)/\(m)"
-                return .init(model: model, title: acct.name.isEmpty ? "Online" : acct.name,
-                             detail: m == "default" ? "its usual model" : m,
-                             inUse: status?.chosenModel == model, asks: !c.sendWithoutAsking)
+            content.online = c.accounts.filter(\.usable).flatMap { acct in
+                acct.models.map { m in
+                    let model = "cloud/\(acct.id)/\(m)"
+                    return MenuContent.Online(model: model, title: acct.name.isEmpty ? "Online" : acct.name,
+                                              detail: m == "default" ? "its usual model" : m,
+                                              inUse: status?.chosenModel == model, asks: !c.sendWithoutAsking)
+                }
             }
         }
         if gatewayUp {
             content.lastAnswer = pool?.lastAnswerLine(thisComputer: "This Mac")
             content.fallbackNote = pool?.fallbackNote
+            content.computers = pool.map { Together($0) }
             if let pool, !pool.members.isEmpty { content.sharingPaused = pool.paused }
         }
         return content

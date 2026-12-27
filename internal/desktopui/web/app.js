@@ -10,14 +10,15 @@ let S = null;            // last state from the app
 let lastJSON = "";
 const ui = {
   step: "welcome", neededOllama: false,
-  tab: window.TE_TAB || "general",
+  tab: window.TE_TAB || "computers",
   use: "chat", query: "", everyone: false, results: null, searching: false, searchError: "",
   link: "", prompt: "", answer: null, asking: false, tryError: "",
   busy: false, error: "",
   // The sheet for a model that runs on your computers together.
   sheet: null,
-  // Computers tab: the Add a Computer and Join dialogs.
-  add: null,           // { step: "choosing" | "check" | "approving", nearby, computer, code, seq, helloing, helloSeq, error }
+  // The computers on this network, and the one being connected.
+  around: { looked: false, computers: [], others: [] },
+  add: null,           // { step: "asking" | "check" | "approving" | "connected" | "failed", computer, code, seq, helloSeq, error }
   join: false, joinError: "", joinFrom: "", joinSeenOpen: false,
   // Phones and laptops: the Add a Phone or Laptop dialog, and Remove asking first.
   phoneAdd: false, phoneError: "", phoneSeenOpen: false, phoneRemove: null, copied: false,
@@ -32,8 +33,8 @@ const ui = {
 //   rulesSetBy(te) the name of whoever sets this computer's rules, if not its owner
 //   rulesNote(te) HTML under the rules
 //   removable(te) false when computers are not removed here
-//   addButtons(te) HTML in place of the add buttons
-//   afterAdd(te)  HTML under the add buttons
+//   addButtons(te) HTML in place of the computers on this network
+//   afterAdd(te)  HTML under them
 //   phones(te)    { managed: HTML in place of Remove, add: false to hide the add button }
 //   joinWait(te)  HTML for the Join dialog while it waits, in place of the usual words
 //   actions(te)   more actions, by data-act name
@@ -138,10 +139,11 @@ function downloadCard() {
   return "";
 }
 
-// Setup: Welcome, Ollama (only if needed), the recommended model, Ready.
+// Setup: Welcome, the computers on this network, then AI models for those
+// who want them (the engine only if needed, a model), Ready.
 
 function setupSteps() {
-  return ["welcome", ...(ui.neededOllama ? ["ollama"] : []), "model", "ready"];
+  return ["welcome", "computers", ...(ui.neededOllama ? ["ollama"] : []), "model", "ready"];
 }
 
 function viewSetup() {
@@ -155,28 +157,36 @@ function viewSetup() {
 
   if (ui.step === "welcome") {
     const sys = S.system?.system;
-    body = hero("Welcome to Trace Engine", `Let apps you approve use AI that runs on your own computers.`) +
+    body = hero("Welcome to Trace Engine", "Put all your computers to work as one.") +
       `<div class="group">
-        ${row(S.os === "windows" ? "This PC" : "This computer", sys ? `${esc(sys.chip || "Processor")} · ${sys.memory_gb} GB memory` : "Checking…")}
-        ${row("Room for", rec ? (rec.tier === "Strong" ? "A strong model" : rec.tier === "Light" ? "A small, quick model" : "A good all-round model") : "Less than a good model needs")}
-        ${row("Your prompts", "Stay on your own computers")}
+        ${point(icons.computers, "Connect your computers", "Macs, Windows PCs and Linux machines, on your own network.")}
+        ${point(icons.jobs, "Share the work", "Give a job many files, and each computer takes some of them.")}
+        ${point(icons.apps, "Use it from your apps", "Apps you approve can run jobs and use private AI models.")}
+        ${row(S.os === "windows" ? "This PC brings" : "This computer brings", sys ? `${esc(sys.chip || "Processor")} · ${sys.memory_gb} GB of memory` : "Checking…")}
       </div>`;
     primary = `<button class="primary" data-act="next">Continue</button>`;
+  } else if (ui.step === "computers") {
+    const members = pool()?.members || [];
+    body = hero("Connect Your Computers", "Open Trace Engine on each one. They appear here when they're on the same network.", false) +
+      (members.length ? `<div class="group-title">Working with ${esc(here())}</div><div class="group">${members.map((m) =>
+        `<div class="row"><div class="grow">${esc(m.name)}</div><span class="badge good">Connected</span></div>`).join("")}</div>` : "") +
+      networkSection() + (hook("rulesSetBy") ? "" : `<div class="group" style="margin-top:14px">${jobsSwitch(`Let them run jobs on ${esc(here())}`, "Each program runs sealed off: it can't see your files or the network.")}</div>`);
+    primary = `<button class="primary" data-act="next">Continue</button>`;
   } else if (ui.step === "ollama") {
-    body = hero("Set Up the AI Engine", `Trace Engine runs models with a free AI engine that also stays on ${here()}. It's set up for you, here.`) +
+    body = hero("Use AI Models Too?", "Your computers can also run private AI for your apps. It needs a free AI engine, set up for you here.", false) +
       engineCard() + (S.engine?.active ? `<p class="note">You can continue: it carries on in the background.</p>` : "");
     primary = S.engine?.active || S.engine?.installed
       ? `<button class="primary" data-act="next">Continue</button>`
-      : `<button data-act="next">Set Up Later</button>`;
+      : `<button data-act="skipAI">Not Now</button>`;
   } else if (ui.step === "model") {
     if (!rec) {
-      body = hero("Not Enough Memory", `${here()[0].toUpperCase() + here().slice(1)} has ${memory()} GB of memory, which is less than a good model needs.`);
-      primary = `<button class="primary" data-act="finish">Close</button>`;
+      body = hero("AI Models", `${here()[0].toUpperCase() + here().slice(1)} has ${memory()} GB of memory. Connect a computer with more, and apps here can use the models on it.`, false);
+      primary = `<button class="primary" data-act="next">Continue</button>`;
     } else {
       const have = isInstalled(rec.name);
       const d = downloading();
-      body = hero("We Recommend This Model",
-        `It suits ${here()}${have ? ", and it's already installed" : ""}. You can add others or switch any time in Settings.`, false) +
+      body = hero("Choose an AI Model",
+        have ? `This one suits ${here()}, and it's already installed. Add others any time in Settings.` : `Optional. This one suits ${here()}, and you can add others any time in Settings.`, false) +
         `<div class="group"><div class="row"><div class="tile">AI</div><div class="grow">
           <div class="label">${esc(rec.tier)} · ${esc(rec.name)}<span class="badge good">Suits ${esc(here())}</span></div>
           <div class="sub">${esc(rec.note)}</div></div>
@@ -184,7 +194,7 @@ function viewSetup() {
       const queued = S.download?.queued;
       primary = have || d || queued
         ? `<button class="primary" data-act="next">Continue</button>`
-        : `<button class="primary" data-act="downloadRec" ${ui.busy ? "disabled" : ""}>Download · ${gb(rec.size_gb)}</button>`;
+        : `<button data-act="skipAI">Not Now</button><button class="primary" data-act="downloadRec" ${ui.busy ? "disabled" : ""}>Download · ${gb(rec.size_gb)}</button>`;
     }
   } else {
     const d = downloading();
@@ -193,26 +203,29 @@ function viewSetup() {
       `<div class="group">
         ${d ? row("Still downloading", esc(d.model)) : ""}
         ${row("Find it in the tray", "The Trace loop icon")}
+        ${row("Connect more computers", "Settings › Computers")}
+        ${row("Run a program on all of them", "Settings › Jobs")}
         ${row("Connect an app", "Use its Connect Trace button")}
-        ${row("Change anything later", "Tray menu › Settings")}
       </div>`;
     primary = `<button class="primary" data-act="finish">Done</button>`;
   }
   const steps = setupSteps();
   return `<div class="window"><div class="scroll">${body}${errorLine()}</div>
     <div class="footer"><span class="step">Step ${steps.indexOf(ui.step) + 1} of ${steps.length}</span>
-    ${back ? `<button data-act="back">Back</button>` : ""}${primary}</div></div>`;
+    ${back ? `<button data-act="back">Back</button>` : ""}${primary}</div>${ui.step === "computers" ? computerDialogs() : ""}</div>`;
 }
 
-// Settings: General, Models, Apps.
+// Settings: the computers first, then what they do (jobs, AI models), who
+// may ask, and the rest.
 
 function viewSettings() {
-  const tabs = [["general", "General"], ["models", "Models"], ["apps", "Apps"], ["computers", "Computers"]];
+  const tabs = [["computers", "Computers"], ["jobs", "Jobs"], ["models", "AI Models"], ["apps", "Apps"], ["general", "General"]];
   let body = "";
   if (!S || !S.gateway_up) body = `<p class="note">Trace Engine isn't running. Start it from the tray menu.</p>`;
   else if (ui.tab === "general") body = tabGeneral();
   else if (ui.tab === "models") body = tabModels();
   else if (ui.tab === "computers") body = tabComputers();
+  else if (ui.tab === "jobs") body = tabJobs();
   else body = tabApps();
   return `<div class="window"><div class="tabs">${tabs.map(([k, t]) =>
     `<button data-tab="${k}" class="${ui.tab === k ? "on" : ""}">${t}${k === "apps" && S?.pending?.length ? ` (${S.pending.length})` : ""}</button>`).join("")}</div>
@@ -220,19 +233,13 @@ function viewSettings() {
 }
 
 function tabGeneral() {
-  const st = S.status?.ollama;
   const sys = S.system?.system;
   return `<div class="group-title">Startup</div><div class="group">
       <div class="row"><div class="grow"><div class="label">Open at login</div>
         <div class="sub">Apps you connect only work while Trace Engine runs.</div></div>
         <label class="switch"><input type="checkbox" data-act="login" ${S.open_at_login ? "checked" : ""}><span></span></label></div>
     </div>
-    <div class="group-title">Status</div><div class="group">
-      ${st?.ok ? row("AI engine", `<span class="badge good">Running</span>`)
-        : `<div class="row"><div class="grow"><div class="label">AI engine</div><div class="sub warn">${esc(
-            { ollama_not_installed: "Not installed", ollama_not_running: "Installed but not running", ollama_too_old: "Too old, needs an update" }[st?.code] || "Not ready")}</div></div>
-            ${S.engine?.active ? `<span class="sub">Setting up… ${Math.round(S.engine.percent || 0)}%</span>` : `<button data-act="installEngine">Set Up</button>`}</div>`}
-      ${row("Model in use", esc(biggerInUse()?.title || inUse()?.name || "None yet"))}
+    <div class="group-title">About</div><div class="group">
       ${sys ? row(S.os === "windows" ? "This PC" : "This computer", `${esc(sys.chip || "Processor")} · ${sys.memory_gb} GB memory`) : ""}
       ${row("Version", esc(S.version))}
     </div>
@@ -414,8 +421,6 @@ function sharesSection() {
   if (p.laptop) rows.push(`<div class="row"><div class="grow"><div class="label">Not on battery</div></div>${sw("not_on_battery", r.not_on_battery)}</div>`);
   rows.push(`<div class="row"><div class="grow"><div class="label">Use at most</div></div>
     <select data-act="rulePct"${off}>${[25, 50, 75, 90].map((n) => `<option value="${n}" ${r.max_memory_pct === n ? "selected" : ""}>${n}% of memory</option>`).join("")}</select></div>`);
-  rows.push(row("Run jobs for your other computers", "They can give this computer programs to run. Each runs sealed off: it can't see your files or the network.",
-    `<label class="switch"><input type="checkbox" data-act="jobs" ${p.jobs ? "checked" : ""}${off}><span></span></label>`));
   let status = "";
   if (now.ok) status = "Sharing now";
   else if (now.why === "in_use") status = "Waiting until you're away";
@@ -446,29 +451,114 @@ const computerIcon = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none
 // What a computer brings: its memory and graphics card.
 const brings = (c) => c?.hardware ? `<div class="sub">${esc(c.hardware)}</div>` : "";
 
+const svg = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const icons = {
+  computers: svg(`<rect x="2" y="4" width="13" height="9" rx="1.5"/><path d="M8 13v3M5 16h5"/><rect x="13" y="11" width="8" height="6" rx="1"/><path d="M12 20h10"/>`),
+  jobs: svg(`<path d="M12 3 3 8l9 5 9-5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>`),
+  apps: svg(`<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5C6 14 18 10 18 15.5"/>`),
+  laptop: svg(`<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>`),
+};
+const point = (icon, title, sub) => `<div class="row"><span class="mark">${icon}</span><div class="grow"><div class="label">${title}</div><div class="sub">${sub}</div></div></div>`;
+const iconFor = (name) => /book|laptop/i.test(String(name || "")) ? icons.laptop : computerIcon;
+
+function jobsSwitch(title, sub) {
+  return `<div class="row"><div class="grow"><div class="label">${title}</div><div class="sub">${sub}</div></div>
+    <label class="switch"><input type="checkbox" data-act="jobs" ${pool()?.jobs ? "checked" : ""} ${hook("rulesSetBy") ? "disabled" : ""}><span></span></label></div>`;
+}
+
+// The picture of someone's computers: what they add up to, and each one
+// joined to this one, lit up while it works.
+function computerMap(removable) {
+  const p = pool();
+  if (!p?.self) return "";
+  const num = (v) => Number(v) || 0;
+  const pieces = {};
+  for (const j of S.jobs || []) if (j.state === "running") for (const w of j.where || []) pieces[w.id] = (pieces[w.id] || 0) + num(w.running);
+  const others = (p.members || []).map((m) => ({ id: m.id, name: m.name, s: m.status || {}, here: !!m.status && !m.status.away,
+    state: m.status ? memberState(m.status) : "Connecting" }));
+  const all = [{ id: "", name: "This computer", kind: p.self.name, s: p.self, here: true, state: "Ready" }, ...others];
+  const here = all.filter((m) => m.here), sum = (k) => here.reduce((n, m) => n + num(m.s[k]), 0);
+  const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+  const tile = (m) => {
+    const n = m.here ? num(pieces[m.id]) : 0, busy = n > 0 || (m.id !== "" && m.here && num(m.s.busy) > 0);
+    const card = String(m.s.graphics || "").replace(/Apple |NVIDIA |GeForce |AMD |Radeon |Intel /g, "");
+    const gpu = num(m.s.gpu_cores) ? `${esc(card)} · ${num(m.s.gpu_cores)}-core GPU` : num(m.s.graphics_gb) ? `${esc(card)} · ${num(m.s.graphics_gb)} GB` : esc(card);
+    return `<div class="machine${busy ? " busy" : ""}${m.here ? "" : " away"}"><div class="top">${iconFor(m.kind || m.name)}<b>${esc(m.name)}</b>
+        ${m.id && removable ? `<button class="x" data-act="removeComputer" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.name)}" title="Remove">×</button>` : ""}</div>
+      <span>${[num(m.s.cores) ? `${num(m.s.cores)} cores` : "", num(m.s.memory_gb) >= 1 ? `${Math.round(num(m.s.memory_gb))} GB` : ""].filter(Boolean).join(" · ")}</span>
+      <span title="${esc(m.s.graphics || "")}">${gpu}</span>
+      <span class="state">${n ? `Running ${n} ${n === 1 ? "piece" : "pieces"}` : busy ? "Answering" : m.state}</span></div>`;
+  };
+  const title = all.length === 1 ? "This computer" : here.length === all.length ? `${all.length} computers, working as one` : `${here.length} of ${all.length} computers here now`;
+  return `<div class="group together"><div class="label">${title}</div>
+    <div class="stats">${stat(sum("cores"), "processor cores")}${sum("gpu_cores") ? stat(sum("gpu_cores"), "graphics cores") : ""}${stat(Math.round(sum("memory_gb")) + " GB", "memory")}${sum("graphics_gb") ? stat(sum("graphics_gb") + " GB", "on graphics cards") : ""}</div>
+    <div class="map">${tile(all[0])}<div class="stem"></div><div class="branches">${others.length ? others.map(tile).join("")
+      : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>`;
+}
+
+// Which computers did a job, as one bar in their colours with a key.
+function jobPlaces(j) {
+  const w = j.where || [], c = (i) => `c${i % 6}`;
+  return `<div class="shares">${w.map((p, i) => `<i class="${c(i)}" style="width:${100 * (Number(p.done) || 0) / Math.max(1, j.pieces)}%"></i>`).join("")}</div>
+    <div class="key">${w.map((p, i) => `<span><i class="${c(i)}"></i>${p.id ? esc(p.name) : "This computer"} ${Number(p.done) || 0}</span>`).join("")}</div>`;
+}
+
+// Every computer on this network, ready to connect with one click. Names
+// come from other computers, so they are escaped.
+function networkSection() {
+  const own = hook("addButtons");
+  if (typeof own === "string") return own;
+  const mine = new Set((pool()?.members || []).map((m) => m.id));
+  const ready = ui.around.computers.filter((c) => !mine.has(c.id));
+  const rows = ready.map((c) => `<div class="row"><div class="tile">${iconFor(c.name)}</div><div class="grow"><div class="label">${esc(c.name)}</div>
+      <div class="sub">Ready to connect</div></div><button class="primary" data-act="connect" data-id="${esc(c.id)}" data-name="${esc(c.name)}">Connect</button></div>`)
+    .concat(ui.around.others.map((c) => `<div class="row faint"><div class="tile">${iconFor(c.name)}</div><div class="grow"><div class="label">${esc(c.name)}</div>
+      <div class="sub">Open Trace Engine on it to connect</div></div></div>`));
+  if (!ready.length) rows.push(`<div class="row muted"><span class="spinner"></span><div class="grow">${ui.around.looked
+    ? "Open Trace Engine on another computer on this network and it appears here." : "Looking around your network…"}</div></div>`);
+  const findable = !!pool()?.findable;
+  rows.push(`<div class="row"><div class="grow"><div class="label">Let other computers find this one</div>
+    <div class="sub">They see its name while Trace Engine is open. Connecting always asks you first.</div></div>
+    <label class="switch"><input type="checkbox" data-act="findable" ${findable ? "checked" : ""}><span></span></label></div>`);
+  // The older way: this computer waits by itself for a while.
+  if (!findable || typeof X.joinWait === "function") rows.push(`<div class="row"><button data-act="beginJoin">Wait to Be Connected…</button></div>`);
+  return `<div class="group-title">On your network</div><div class="group">${rows.join("")}</div>${hook("afterAdd") || ""}`;
+}
+
+// Jobs given to this computer, and whether it runs them for the others.
+function jobDetail(j) {
+  const parts = [];
+  if (j.state === "done") parts.push(j.pieces === 1 ? "Done" : `Done, all ${j.pieces}`);
+  else if (j.state === "failed") parts.push(j.pieces === 1 ? "Didn't finish" : `${j.done} of ${j.pieces} finished, ${j.failed} didn't`);
+  else if (j.state === "stopped") parts.push(`Stopped after ${j.done} of ${j.pieces}`);
+  else {
+    parts.push(j.pieces <= 1 ? "Running" : `${j.done} of ${j.pieces}`);
+    if (typeof j.seconds_left === "number") parts.push(j.seconds_left < 60 ? "under a minute left" : `about ${Math.round(j.seconds_left / 60)} min left`);
+  }
+  if (j.computers?.length) parts.push("on " + j.computers.join(", "));
+  return esc(parts.join(" · "));
+}
+
+function tabJobs() {
+  const jobs = S.jobs || [];
+  const cmd = (S.os === "windows" ? ".\\TraceEngine.exe" : "traceengine") + " run photos --each photos/*.jpg --out smaller";
+  return `<div class="group-title">Jobs</div><div class="group">${jobs.length ? jobs.map((j) => `<div class="row"><div class="grow"><div class="label">${esc(j.name)}</div>
+      ${(j.where || []).length ? jobPlaces(j) : j.state === "running" ? `<div class="progress"><div style="width:${Math.max(2, j.pieces ? 100 * (j.done + j.failed) / j.pieces : 0)}%"></div></div>` : ""}
+      <div class="sub">${jobDetail(j)}</div></div>${j.state === "running" ? `<button data-act="stopJob" data-id="${esc(j.id)}">Stop</button>` : ""}</div>`).join("")
+    : `<div class="row muted">Nothing yet. Jobs you start, and ones your apps start, show up here.</div>`}</div>
+    <div class="group-title">Start one</div><div class="group"><div class="row"><div class="grow"><div class="label">Make a folder of photos smaller</div>
+      <div class="sub">Trace Engine picks the computers and shares the photos between them. In a terminal:</div>
+      <div class="cmd selectable">${cmd}</div><div class="sub">In place of “photos” you can name any program built for WebAssembly.</div></div></div></div>
+    <div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
+}
+
 function tabComputers() {
   const members = pool()?.members || [];
   const removable = hook("removable") !== false;
-  const rows = [`<div class="row"><div class="tile">${computerIcon}</div><div class="grow"><div class="label">This computer</div>
-      ${pool()?.self?.name ? `<div class="sub">${esc(pool().self.name)}</div>` : ""}${brings(pool()?.self)}</div></div>`]
-    .concat(members.map((m) => `<div class="row wrap"><div class="tile">${computerIcon}</div><div class="grow"><div class="label">${esc(m.name)}</div>${brings(m.status)}</div>
-      ${m.status ? `<span class="muted">${memberState(m.status)}</span>` : ""}
-      ${removable ? `<button class="danger" data-act="removeComputer" data-id="${esc(m.id)}">Remove</button>` : ""}</div>`));
-  if (!members.length) rows.push(`<div class="row muted">Use your other computers too.</div>`);
   const last = pool()?.last_answer, fb = pool()?.fallback;
   const notes = !members.length ? "" : (last && last.by ? `<p class="note">Last answer: ${esc(last.by)}</p>` : "") +
     (fb && fb.asked && fb.using ? `<p class="note">${fallbackNote(fb)}</p>` : "");
-  return `${hook("top") || ""}<div class="group-title">Your computers</div><div class="group">${rows.join("")}</div>${notes}${sharesSection()}
-    ${addButtons()}${phonesSection()}`;
-}
-
-// The add buttons.
-function addButtons() {
-  const own = hook("addButtons");
-  if (typeof own === "string") return own;
-  return `<div class="inline" style="margin-top:14px">
-      <button data-act="beginAdd">Add a Computer…</button>
-      <button data-act="beginJoin">Join Your Other Computers…</button></div>` + (hook("afterAdd") || "");
+  return `${hook("top") || ""}${computerMap(removable)}${notes}${networkSection()}${sharesSection()}${phonesSection()}`;
 }
 
 // Phones and laptops running Trace Chat. Names come from the phones, so
@@ -558,22 +648,41 @@ function removePhoneDialog() {
 const codeBox = (code) => `<div class="group"><div class="code selectable">${esc(code)}</div></div>`;
 const spin = (text) => `<p class="note" style="margin:0"><span class="spinner"></span>${text}</p>`;
 
+// Connecting to a computer on the network: ask it, compare the codes, done.
 function addDialog() {
-  const a = ui.add;
+  const a = ui.add, name = esc(a.computer.name);
   let body = "", buttons = `<button data-act="cancelAdd">Cancel</button>`;
-  if (a.step === "choosing") {
-    body = `<h2>Add a Computer</h2>` + (a.nearby.length
-      ? `<div class="group">${a.nearby.map((c) => `<button class="pick" data-act="choose" data-id="${esc(c.id)}" data-name="${esc(c.name)}" ${a.helloing ? "disabled" : ""}>
-          <span class="tile">PC</span><span class="grow">${esc(c.name)}</span><span class="muted">›</span></button>`).join("")}</div>`
-      : spin("Looking for computers that are waiting. On the other computer, open Settings › Computers and choose Join Your Other Computers."));
-    if (a.helloing && a.choosing) body += spin(`Asking ${esc(a.choosing.name)} for a code…`);
+  if (a.step === "asking") {
+    body = `<h2>Asking ${name}</h2>` + spin("A window is opening on it.");
+  } else if (a.step === "check") {
+    body = `<h2>Is ${name} showing this code?</h2>${codeBox(a.code)}<p style="margin:0">If it is, press Codes Match here and on ${name}.</p>`;
+    buttons += `<button class="primary" data-act="approveComputer">Codes Match</button>`;
+  } else if (a.step === "approving") {
+    body = `<h2>Now press Codes Match on ${name}</h2>${codeBox(a.code)}${spin("It connects as soon as you do.")}`;
+  } else if (a.step === "connected") {
+    body = `<h2>Connected</h2><p style="margin:0"><span class="badge good">✓</span> ${name} and this computer now work together.</p>`;
+    buttons = `<button class="primary" data-act="cancelAdd">Done</button>`;
   } else {
-    body = `<h2>Add a Computer</h2><p style="margin:0">Check that <b>${esc(a.computer.name)}</b> shows <b>${esc(a.code)}</b>.</p>${codeBox(a.code)}`;
-    if (a.step === "approving") body += spin(`Waiting for ${esc(a.computer.name)} to confirm…`);
-    else buttons += `<button class="primary" data-act="approveComputer">Approve</button>`;
+    body = `<h2>Not connected</h2><p style="margin:0">${esc(a.error)}</p>`;
+    buttons += `<button class="primary" data-act="connect" data-id="${esc(a.computer.id)}" data-name="${name}">Try Again</button>`;
   }
-  if (a.error) body += `<p class="note warn" style="margin:0">${esc(a.error)}</p>`;
   return `<div class="overlay"><div class="dialog">${body}<div class="actions">${buttons}</div></div></div>`;
+}
+
+// The window that opens by itself when another computer asks to connect.
+function viewConnect() {
+  const j = pool()?.join;
+  const shell = (title, sub, body, buttons) => `<div class="window"><div class="scroll">${hero(title, sub, false)}${body}${errorLine()}</div>
+    <div class="footer"><span class="step"></span>${buttons}</div></div>`;
+  const from = ui.joinFrom || "Another computer";
+  if (j?.asked && j.open && j.code) {
+    if (j.confirmed) return shell(`Connecting to ${from}`, `Finish on ${from} if it's still asking.`, spin("One moment…"), "");
+    return shell(`“${from}” wants to connect`, `Your computers will share their work. Only connect if ${from} shows this code too.`, codeBox(j.code),
+      `<button data-act="refuseConnect">Don't Connect</button><button class="primary" data-act="confirmCode" data-code="${esc(j.code)}">Codes Match</button>`);
+  }
+  if (j?.asked && j.joined) return shell("Connected", `${from} and this computer now work together.`, "", `<button class="primary" data-act="closeWindow">Done</button>`);
+  if (S) setTimeout(() => call("closeWindow"), 1500);
+  return shell("Nothing is waiting", "This window will close.", "", "");
 }
 
 // Where the join dialog is, from what the gateway says.
@@ -591,11 +700,11 @@ function joinStep() {
 
 function joinDialog() {
   const j = joinStep();
-  let body = `<h2>Join Your Other Computers</h2>`, buttons = "";
+  let body = `<h2>Wait to Be Connected</h2>`, buttons = "";
   if (j.step === "waiting") {
     const own = hook("joinWait");
     body += typeof own === "string" ? own
-      : spin("On one of your other computers, open Settings › Computers and choose Add a Computer.");
+      : spin("On one of your other computers, open Settings › Computers and press Connect beside this one.");
     buttons = `<button data-act="endJoin">Cancel</button>`;
   } else if (j.step === "match") {
     // The Yes button carries the code on screen now; it is what gets confirmed.
@@ -611,7 +720,7 @@ function joinDialog() {
   } else {
     const jm = pool()?.join;
     body += jm && jm.error && jm.message ? `<p class="note warn" style="margin:0">${esc(jm.message)}</p>`
-      : `<p class="note" style="margin:0">This computer stopped waiting. Close this and choose Join Your Other Computers again.</p>`;
+      : `<p class="note" style="margin:0">This computer stopped waiting. Close this and choose Wait to Be Connected again.</p>`;
     buttons = `<button data-act="endJoin">Close</button>`;
   }
   if (ui.joinError) body += `<p class="note warn" style="margin:0">${esc(ui.joinError)}</p>`;
@@ -633,30 +742,29 @@ function trackPool() {
   }
   if (pool()?.phone_pairing?.open) ui.phoneSeenOpen = true;
   const a = ui.add;
-  if (a && a.helloing && a.helloSeq > 0 && S?.hello?.seq === a.helloSeq && !S.hello.active) {
-    a.helloing = false;
-    if (S.hello.error) a.error = S.hello.error;
-    else if (S.hello.code) { a.computer = a.choosing; a.code = S.hello.code; a.step = "check"; }
-    a.choosing = null;
+  if (a && a.step === "asking" && a.helloSeq > 0 && S?.hello?.seq === a.helloSeq && !S.hello.active) {
+    if (S.hello.code) { a.code = S.hello.code; a.step = "check"; }
+    else { a.step = "failed"; a.error = S.hello.error || "It didn't answer. Try again."; }
   }
   if (a && a.step === "approving" && a.seq > 0 && S?.approving?.seq === a.seq && !S.approving.active) {
-    if (S.approving.error) { a.error = S.approving.error; a.step = "choosing"; a.computer = null; }
-    else { ui.add = null; call("stopNearby"); }
+    if (S.approving.error) { a.error = S.approving.error; a.step = "failed"; }
+    else a.step = "connected";
   }
 }
 
-// The app looks for computers in the background (startNearby); this only
-// reads what it has found, one read at a time.
-let nearbyInFlight = false;
-async function pollNearby() {
-  const a = ui.add;
-  if (!a || a.step !== "choosing" || nearbyInFlight) return;
-  nearbyInFlight = true;
+// The app looks around the network in the background while a list of it is
+// showing; this only reads what it has found, one read at a time.
+let looking = false, aroundInFlight = false;
+async function pollAround() {
+  const showing = !!S?.gateway_up && ((VIEW === "settings" && ui.tab === "computers") || (VIEW === "setup" && ui.step === "computers"));
+  if (showing !== looking) { looking = showing; call(showing ? "startAround" : "stopAround"); }
+  if (!showing || aroundInFlight) return;
+  aroundInFlight = true;
   try {
-    const list = await call("nearby");
-    if (ui.add === a && a.step === "choosing" && JSON.stringify(list) !== JSON.stringify(a.nearby)) { a.nearby = list || []; render(); }
+    const found = await call("around");
+    if (found && JSON.stringify(found) !== JSON.stringify(ui.around)) { ui.around = found; render(); }
   } catch { /* keep what is showing */ }
-  finally { nearbyInFlight = false; }
+  finally { aroundInFlight = false; }
 }
 
 // Approval: one request at a time.
@@ -697,7 +805,7 @@ function viewTry() {
     : ui.answer ? esc(ui.answer.reply) : `<span class="muted">The answer appears here.</span>`;
   return `<div class="window"><div class="scroll">
     ${hero("Try It", ready ? `Ask ${m.name} anything. It's your smallest model, so it answers quickly, on ${here()}, and nothing you type leaves it.`
-      : "Set up a model first: tray menu › Settings › Models.", false)}
+      : "Set up a model first: tray menu › Settings › AI Models.", false)}
     <div class="group"><div class="row"><textarea id="prompt" rows="3" placeholder="What's the capital of Portugal?" ${ready ? "" : "disabled"}>${esc(ui.prompt)}</textarea></div></div>
     <div class="inline" style="justify-content:flex-end;margin-top:10px">
       <button class="primary" data-act="ask" ${ready && !ui.asking ? "" : "disabled"}>Ask</button></div>
@@ -710,7 +818,7 @@ function viewTry() {
 // ---- rendering and events ----------------------------------------------
 
 function render() {
-  const views = { setup: viewSetup, settings: viewSettings, approve: viewApprove, try: viewTry };
+  const views = { setup: viewSetup, settings: viewSettings, approve: viewApprove, connect: viewConnect, try: viewTry };
   document.getElementById("app").innerHTML = (views[VIEW] || viewSettings)();
 }
 
@@ -738,40 +846,35 @@ async function runSearch() {
 }
 
 const actions = {
-  beginAdd() {
-    ui.add = { step: "choosing", nearby: [], computer: null, code: "", seq: null, helloing: false, helloSeq: 0, choosing: null, error: "" };
-    ui.error = ""; render();
-    call("startNearby").then(pollNearby, () => {});
-  },
   // Hello runs in the app's background; trackPool picks up the code.
-  async choose(el) {
-    const a = ui.add; if (!a || a.step !== "choosing" || a.helloing) return;
-    a.error = ""; a.helloing = true; a.helloSeq = 0;
-    a.choosing = { id: el.dataset.id, name: el.dataset.name };
-    render();
+  async connect(el) {
+    const a = ui.add = { step: "asking", computer: { id: el.dataset.id, name: el.dataset.name }, code: "", seq: 0, helloSeq: 0, error: "" };
+    ui.error = ""; render();
     try {
-      const seq = await call("hello", el.dataset.id);
+      const seq = await call("hello", a.computer.id);
       if (ui.add === a) a.helloSeq = seq;
     } catch (e) {
       if (ui.add !== a) return;
-      a.helloing = false; a.choosing = null; a.error = String(e?.message || e || "Trace Engine couldn't finish that. Try again.");
+      a.step = "failed"; a.error = String(e?.message || e || "Trace Engine couldn't finish that. Try again.");
       render();
     }
   },
   async approveComputer() {
     const a = ui.add; if (!a || a.step !== "check") return;
-    a.step = "approving"; a.error = ""; render();
+    a.step = "approving"; render();
     try { a.seq = await call("approvePool", a.computer.id); }
-    catch (e) { a.step = "choosing"; a.error = String(e?.message || e || "Trace Engine couldn't finish that. Try again."); }
+    catch (e) { a.step = "failed"; a.error = String(e?.message || e || "Trace Engine couldn't finish that. Try again."); }
     render();
   },
   cancelAdd() {
     if (!ui.add) return;
-    if (ui.add.helloing) call("cancelHello");
+    if (ui.add.step === "asking") call("cancelHello");
     if (ui.add.step === "approving") call("cancelApprove");
-    call("stopNearby");
     ui.add = null; render();
   },
+  refuseConnect: () => act(() => call("rejectJoin"), () => call("closeWindow")),
+  closeWindow: () => call("closeWindow"),
+  stopJob: (el) => act(() => call("stopJob", el.dataset.id)),
   resumeSharing: () => act(() => call("resumeSharing")),
   pauseSharing: () => act(() => call("pauseSharing")),
   removeComputer: (el) => act(() => call("removeComputer", el.dataset.id)),
@@ -853,14 +956,17 @@ const actions = {
     await refresh(true);
   },
   next() {
-    if (ui.step === "welcome") {
+    if (ui.step === "welcome") ui.step = "computers";
+    else if (ui.step === "computers") {
       if (S.status?.ollama?.ok) ui.step = "model"; else { ui.neededOllama = true; ui.step = "ollama"; }
     } else if (ui.step === "ollama") ui.step = "model";
     else if (ui.step === "model") ui.step = "ready";
     render();
   },
+  // Leaves AI models for later.
+  skipAI() { ui.step = "ready"; render(); },
   back() {
-    ui.step = ui.step === "model" ? (ui.neededOllama ? "ollama" : "welcome") : ui.step === "ollama" ? "welcome" : "model";
+    ui.step = ui.step === "model" && ui.neededOllama && !S.status?.ollama?.ok ? "ollama" : ui.step === "computers" ? "welcome" : "computers";
     render();
   },
   getOllama: () => call("installEngine"),
@@ -928,6 +1034,7 @@ document.addEventListener("change", (e) => {
   if (a === "everyone") { ui.everyone = e.target.checked; runSearch(); }
   if (a === "rule") act(() => call("setRules", { [e.target.dataset.key]: e.target.checked }));
   if (a === "jobs") act(() => call("setJobs", e.target.checked));
+  if (a === "findable") act(() => call("setFindable", e.target.checked));
   if (a === "appJobs") act(() => call("setAppJobs", e.target.dataset.id, e.target.checked));
   if (a === "rulePct") act(() => call("setRules", { max_memory_pct: Number(e.target.value) }));
   if (a === "setDefault") { const name = e.target.value; confirmWhere(name, () => act(() => call("setDefault", name))); }
@@ -942,7 +1049,7 @@ document.addEventListener("toggle", (e) => {
 
 document.addEventListener("keydown", (e) => {
   // Dialogs on the Computers tab. Enter never presses a button here, so the
-  // code match is only ever confirmed by clicking Yes. Escape is No while
+  // code match is only ever confirmed by clicking. Escape is No while
   // matching, otherwise Cancel.
   if (ui.phoneRemove) {
     if (e.key === "Enter") e.preventDefault();
@@ -962,6 +1069,11 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (VIEW === "connect") {
+    if (e.key === "Enter") e.preventDefault();
+    if (e.key === "Escape") actions.refuseConnect();
+    return;
+  }
   if (e.key === "Enter" && e.target.id === "query") runSearch();
   if (e.key === "Enter" && e.target.id === "link") actions.addLink();
   if (e.key === "Enter" && !e.shiftKey && e.target.id === "prompt") { e.preventDefault(); actions.ask(); }
@@ -970,4 +1082,4 @@ document.addEventListener("keydown", (e) => {
 
 refresh(true);
 setInterval(refresh, 1000);
-setInterval(pollNearby, 1000);
+setInterval(pollAround, 1000);

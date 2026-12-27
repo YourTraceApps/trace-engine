@@ -28,6 +28,7 @@ import (
 
 const usage = `Run a program on your computers.
 
+  run photos --each <photo>... --out <folder>
   run <program.wasm> [--each <file>...] [--out <folder>] [options] [-- <arguments>]
 
   --each <file>...   run the program once for each file, spread across your
@@ -38,7 +39,8 @@ const usage = `Run a program on your computers.
   --name <name>      what to call the job
   --state-dir <dir>  Trace Engine's folder, if it isn't the usual one
 
-The program is built for WebAssembly (WASI). It finds its file in /in and
+"photos" comes with Trace Engine: it saves a smaller copy of each JPEG or PNG.
+Any other program is built for WebAssembly (WASI). It finds its file in /in and
 saves its results in /out. In its arguments, {in} stands for the file and
 {out} for the folder; those two are what it gets when you give none.
 `
@@ -180,8 +182,12 @@ func (c *client) call(ctx context.Context, method, p string, body []byte, out an
 
 func (c *client) run(ctx context.Context, o options, stdout, stderr io.Writer) (ok bool, err error) {
 	program, err := os.ReadFile(o.program)
-	if err != nil {
+	_, _, ready := jobs.Ready(o.program)
+	if ready = ready && err != nil; err != nil && !ready {
 		return false, err
+	}
+	if ready && len(o.each) == 0 {
+		return false, fmt.Errorf("%s needs files: add --each and their names", o.program)
 	}
 	for _, f := range o.each {
 		if i, err := os.Stat(f); err != nil {
@@ -193,7 +199,9 @@ func (c *client) run(ctx context.Context, o options, stdout, stderr io.Writer) (
 		}
 	}
 	var id struct{ ID string }
-	if err := c.call(ctx, "POST", "/v1/jobs/programs", program, &id); err != nil {
+	if ready {
+		id.ID = o.program
+	} else if err := c.call(ctx, "POST", "/v1/jobs/programs", program, &id); err != nil {
 		return false, err
 	}
 	spec, _ := json.Marshal(map[string]any{"program": id.ID, "name": o.name, "args": o.args, "memory_mb": o.memory,

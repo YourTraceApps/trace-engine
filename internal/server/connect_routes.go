@@ -38,7 +38,7 @@ const deviceGrant = "urn:ietf:params:oauth:grant-type:device_code"
 
 func notFound(w http.ResponseWriter) {
 	apierr.Write(w, http.StatusNotFound, "not_found", "unknown_route",
-		"This gateway only serves /v1/chat/completions and /v1/models.")
+		"Trace Engine has nothing at this address. See the kit for the ones it serves.")
 }
 
 // readParams reads a JSON object or a form, the two shapes OAuth clients
@@ -430,7 +430,8 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 				found, size = true, m.Size
 			}
 		}
-		if !found {
+		elsewhere := !found && rt != nil && memberHas(cfg.Pool, in.Model)
+		if !found && !elsewhere {
 			apierr.Write(w, http.StatusNotFound, "invalid_request_error", "model_not_found", "That model is not installed.")
 			return
 		}
@@ -442,6 +443,10 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 		}
 		// In a pool, a model that does not fit this computer is run by
 		// several together or another member: never loaded here.
+		if elsewhere {
+			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+			return
+		}
 		if rt != nil && size > 0 && inPool(cfg.Store) && !pool.Fits(size, rt.status(r.Context()).AllowedGB) {
 			writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 			return
@@ -454,7 +459,7 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 		}()
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
-	desktopRoutes(cfg, mux)
+	desktopRoutes(cfg, rt, mux)
 	cloudRoutes(cfg, mux)
 	biggerRoutes(cfg, mux)
 	appRoutes(cfg, mux)

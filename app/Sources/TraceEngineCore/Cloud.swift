@@ -160,10 +160,15 @@ extension AdminClient {
 
     /// Saves the settings. A nil key leaves the saved key alone; "" clears it.
     @discardableResult
-    public func saveCloud(enabled: Bool? = nil, provider: String? = nil, baseURL: String? = nil, models: [String]? = nil,
+    /// Order lists account ids as the person wants them; add always makes
+    /// another account, so one service can be there with two keys.
+    public func saveCloud(enabled: Bool? = nil, add: Bool = false, name: String? = nil, order: [String]? = nil, provider: String? = nil, baseURL: String? = nil, models: [String]? = nil,
                           apiKey: String? = nil, sendWithoutAsking: Bool? = nil,
                           account: String? = nil, remove: String? = nil) async throws -> CloudSettings {
         var body: [String: Any] = [:]
+        if add { body["new"] = true }
+        if let name { body["name"] = name }
+        if let order { body["order"] = order }
         if let account { body["account"] = account }
         if let remove { body["remove"] = remove }
         if let sendWithoutAsking { body["send_without_asking"] = sendWithoutAsking }

@@ -35,8 +35,10 @@ type app struct {
 	proc    *exec.Cmd // the gateway, if this app started it
 	stopped bool
 	asked   map[string]bool // approval windows already opened for these codes
-	offered bool            // setup window already opened on first run
-	windows map[string]*exec.Cmd
+	// connectCode is the last code a window was opened for.
+	connectCode string
+	offered     bool // setup window already opened on first run
+	windows     map[string]*exec.Cmd
 	// showOnStart opens Settings once the gateway is up, when setup is
 	// already done and the person opened the app themselves.
 	showOnStart bool
@@ -177,7 +179,7 @@ func (a *app) refresh() {
 			if st.Ollama.OK {
 				s.Models, _ = a.client.Models(ctx)
 			}
-			if p, err := a.client.Pool(ctx); err == nil {
+			if p, err := a.client.ScreenPool(ctx); err == nil {
 				s.Pool = &p
 			}
 			if d, err := a.client.Downloads(ctx); err == nil && d.Active {
@@ -195,6 +197,7 @@ func (a *app) refresh() {
 	}
 
 	a.askAboutNewApps(s.Pending)
+	a.askAboutConnecting(s.Pool)
 	a.firstRun(s)
 
 	items := desktop.Menu(s)
@@ -349,6 +352,21 @@ func (a *app) askAboutNewApps(pending []adminclient.Pending) {
 	}
 	if fresh {
 		a.openWindow("approve", "")
+	}
+}
+
+// askAboutConnecting opens a window when another computer asks to connect
+// to this one, showing who is asking and the code both should show.
+func (a *app) askAboutConnecting(p *adminclient.PoolState) {
+	if p == nil || !p.Join.Asked || !p.Join.Open || p.Join.Code == "" || p.Join.Confirmed {
+		return
+	}
+	a.mu.Lock()
+	fresh := a.connectCode != p.Join.Code
+	a.connectCode = p.Join.Code
+	a.mu.Unlock()
+	if fresh {
+		a.openWindow("connect", "")
 	}
 }
 

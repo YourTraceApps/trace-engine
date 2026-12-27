@@ -12,11 +12,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/experimental"
 	"github.com/tetratelabs/wazero/experimental/sysfs"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
@@ -88,6 +91,12 @@ type compiled struct {
 	cache wazero.CompilationCache
 	refs  int
 	gone  bool // dropped from ready: close when refs reaches 0
+
+	// first is held while the program is compiled for the first time, so
+	// pieces that start together wait for one compile instead of each
+	// doing their own.
+	first sync.Mutex
+	warm  atomic.Bool
 }
 
 func (b *Box) take(hash string) *compiled {
@@ -120,6 +129,23 @@ func (b *Box) give(c *compiled) {
 	}
 }
 
+// compile gives r the program, using half the processors the first time.
+func (c *compiled) compile(ctx context.Context, r wazero.Runtime, program []byte) (wazero.CompiledModule, error) {
+	if !c.warm.Load() {
+		c.first.Lock()
+		defer c.first.Unlock()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		ctx = experimental.WithCompilationWorkers(ctx, max(1, runtime.NumCPU()/2))
+	}
+	m, err := r.CompileModule(ctx, program)
+	if err == nil {
+		c.warm.Store(true)
+	}
+	return m, err
+}
+
 // Run runs one piece to its end. A *Failure is the program's own error; ctx
 // ending returns ctx's error.
 func (b *Box) Run(ctx context.Context, p Piece) (Result, error) {
@@ -146,7 +172,7 @@ func (b *Box) Run(ctx context.Context, p Piece) (Result, error) {
 	if _, err := wasi_snapshot_preview1.Instantiate(run, r); err != nil {
 		return Result{}, err
 	}
-	mod, err := r.CompileModule(run, p.Program)
+	mod, err := c.compile(run, r, p.Program)
 	if err != nil {
 		if run.Err() != nil && ctx.Err() != nil {
 			return Result{}, ctx.Err()

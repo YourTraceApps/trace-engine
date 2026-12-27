@@ -15,6 +15,8 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,9 +45,9 @@ type Bridge struct {
 	cancel      context.CancelFunc
 	hello       HelloState
 	helloCancel context.CancelFunc
-	nearby      []adminclient.NearbyComputer
-	nearbyGen   int                // which browse may write nearby
-	nearbyStop  context.CancelFunc // nil while not browsing
+	around      AroundView
+	aroundGen   int                // which browse may write around
+	aroundStop  context.CancelFunc // nil while not browsing
 }
 
 // The web view runs bound functions on its UI thread, so anything that
@@ -85,6 +87,8 @@ type State struct {
 	Download  *adminclient.Download  `json:"download"`
 	Engine    *adminclient.Engine    `json:"engine"`
 	Pool      *adminclient.PoolState `json:"pool"`
+	// Jobs is the jobs given to this computer, newest first.
+	Jobs []adminclient.Job `json:"jobs"`
 	// Where is where each installed and recommended model would run, for
 	// the Models tab. Empty when the gateway cannot say.
 	Where []adminclient.ModelWhere `json:"where"`
@@ -139,6 +143,10 @@ func (b *Bridge) State() State {
 	}
 	if p, err := b.Client.Pool(c); err == nil {
 		s.Pool = &p
+	}
+	s.Jobs = []adminclient.Job{}
+	if j, err := b.Client.Jobs(c); err == nil && j != nil {
+		s.Jobs = j
 	}
 	b.mu.Lock()
 	s.Approving = b.approve
@@ -365,56 +373,87 @@ func (b *Bridge) PhoneQR(link string) (string, error) {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
 }
 
-// StartNearby starts looking for computers waiting to be added, in the
-// background, until StopNearby. Nearby returns what was found so far.
-func (b *Bridge) StartNearby() {
+// StartAround starts looking at the computers on this network, in the
+// background, until StopAround. Around returns what was found so far.
+func (b *Bridge) StartAround() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.nearbyStop != nil {
+	if b.aroundStop != nil {
 		return
 	}
 	c, cancel := context.WithCancel(context.Background())
-	b.nearbyStop = cancel
-	b.nearbyGen++
-	b.nearby = []adminclient.NearbyComputer{}
-	go b.browse(c, b.nearbyGen)
+	b.aroundStop = cancel
+	b.aroundGen++
+	b.around = emptyAround()
+	go b.browse(c, b.aroundGen)
 }
 
-// StopNearby stops looking and forgets what was found.
-func (b *Bridge) StopNearby() {
+// StopAround stops looking and forgets what was found.
+func (b *Bridge) StopAround() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.nearbyStop != nil {
-		b.nearbyStop()
-		b.nearbyStop = nil
+	if b.aroundStop != nil {
+		b.aroundStop()
+		b.aroundStop = nil
 	}
-	b.nearbyGen++
-	b.nearby = []adminclient.NearbyComputer{}
+	b.aroundGen++
+	b.around = emptyAround()
 }
 
-// nearbyEvery is how long browse rests between looks; each look itself
-// takes about two seconds in the gateway.
-const nearbyEvery = 500 * time.Millisecond
+// AroundView is the computers on this network, for the page. Looked is
+// false until the first look is over.
+type AroundView struct {
+	Looked    bool                         `json:"looked"`
+	Computers []adminclient.NearbyComputer `json:"computers"`
+	Others    []adminclient.NearbyComputer `json:"others"`
+}
+
+func emptyAround() AroundView {
+	return AroundView{Computers: []adminclient.NearbyComputer{}, Others: []adminclient.NearbyComputer{}}
+}
+
+// aroundEvery is how long browse rests between looks; each look itself
+// takes about two seconds in the gateway. A computer stays listed for
+// aroundKeep after it was last seen, since an announcement can go missing.
+const (
+	aroundEvery = time.Second
+	aroundKeep  = 20 * time.Second
+)
 
 func (b *Bridge) browse(c context.Context, gen int) {
+	seen := map[string]time.Time{}
+	merge := func(now, old []adminclient.NearbyComputer, gone map[string]bool) []adminclient.NearbyComputer {
+		out := append([]adminclient.NearbyComputer{}, now...)
+		have := map[string]bool{}
+		for _, x := range now {
+			have[x.ID], seen[x.ID] = true, time.Now()
+		}
+		for _, x := range old {
+			if !have[x.ID] && !gone[x.Name] && time.Since(seen[x.ID]) < aroundKeep {
+				out = append(out, x)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+		return out
+	}
 	for {
 		lc, cancel := context.WithTimeout(c, 10*time.Second)
-		list, err := b.Client.Nearby(lc)
+		found, err := b.Client.Around(lc)
 		cancel()
 		if c.Err() != nil {
 			return
 		}
-		if err == nil {
-			if list == nil {
-				list = []adminclient.NearbyComputer{}
+		b.mu.Lock()
+		if err == nil && b.aroundGen == gen {
+			ready := merge(found.Computers, b.around.Computers, nil)
+			names := map[string]bool{}
+			for _, x := range ready {
+				names[x.Name] = true
 			}
-			b.mu.Lock()
-			if b.nearbyGen == gen {
-				b.nearby = list
-			}
-			b.mu.Unlock()
+			b.around = AroundView{Looked: true, Computers: ready, Others: merge(found.Others, b.around.Others, names)}
 		}
-		t := time.NewTimer(nearbyEvery)
+		b.mu.Unlock()
+		t := time.NewTimer(aroundEvery)
 		select {
 		case <-c.Done():
 			t.Stop()
@@ -424,11 +463,21 @@ func (b *Bridge) browse(c context.Context, gen int) {
 	}
 }
 
-// Nearby returns the computers found waiting so far, at once.
-func (b *Bridge) Nearby() ([]adminclient.NearbyComputer, error) {
+// Around returns the computers found so far, at once.
+func (b *Bridge) Around() AroundView {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return append([]adminclient.NearbyComputer{}, b.nearby...), nil
+	return b.around
+}
+
+// SetFindable says whether other computers on the network can find this one.
+func (b *Bridge) SetFindable(on bool) error {
+	return words(b.do(func(c context.Context) error { return b.Client.SetFindable(c, on) }))
+}
+
+// StopJob stops a job given to this computer.
+func (b *Bridge) StopJob(id string) error {
+	return words(b.do(func(c context.Context) error { return b.Client.StopJob(c, id) }))
 }
 
 // Hello starts asking a waiting computer to show a code and returns at once

@@ -90,6 +90,18 @@ func (h *jobHost) turn(on bool) error {
 	return h.cfg.Store.SetSetting(jobsKey, strconv.FormatBool(on))
 }
 
+// turnOnFirst turns the switch on when computers connect, unless the owner
+// has already chosen. Both people have just agreed to share work, and the
+// window they agreed in says so.
+func (h *jobHost) turnOnFirst() {
+	if h == nil || extension.RefuseRules != nil {
+		return
+	}
+	if v, err := h.cfg.Store.Setting(jobsKey); err == nil && v == "" {
+		_ = h.turn(true)
+	}
+}
+
 // slots is how many pieces this computer runs at once: half its processors,
 // so its owner keeps the other half, and no more than the memory allowed
 // holds at the usual limit per piece.
@@ -330,7 +342,7 @@ func (h *jobHost) routes(who jobs.Who) http.Handler {
 	// An app is not told which computers did its work.
 	shown := func(v jobs.View) jobs.View {
 		if !who.All {
-			v.Computers = nil
+			v.Computers, v.Where = nil, nil
 		}
 		return v
 	}
@@ -364,7 +376,12 @@ func (h *jobHost) routes(who jobs.Who) http.Handler {
 			bad(w, fmt.Sprintf("A piece can use up to %d MB of memory and %d seconds.", jobs.MaxMemoryMB, maxSeconds))
 			return
 		}
-		prog, err := h.sent.Get(in.Program)
+		prog, args, ready := jobs.Ready(in.Program)
+		in.Args = append(args, in.Args...)
+		var err error
+		if !ready {
+			prog, err = h.sent.Get(in.Program)
+		}
 		if err != nil {
 			apierr.Write(w, http.StatusNotFound, "not_found", "no_such_program", "Send the program first, then use the id it is given.")
 			return

@@ -52,6 +52,12 @@ public struct OnlineService: Identifiable, Sendable, Equatable, Hashable {
         all.first { $0.id == id } ?? (baseURL.isEmpty ? nil : .other(baseURL: baseURL))
     }
 
+    /// An address the gateway takes: https, or this Mac itself.
+    public static func goodAddress(_ s: String) -> Bool {
+        guard let u = URL(string: s.trimmingCharacters(in: .whitespaces)), let host = u.host(), !host.isEmpty else { return false }
+        return u.scheme == "https" || (u.scheme == "http" && ["localhost", "127.0.0.1"].contains(host))
+    }
+
     /// The model to start with: for the first preferred name part that any
     /// model has, the newest such model (highest name); otherwise the first.
     public func recommend(_ models: [String]) -> String? {
@@ -66,9 +72,9 @@ public struct OnlineService: Identifiable, Sendable, Equatable, Hashable {
 extension AdminClient {
     /// Asks the service for its models with key, which checks the key. An
     /// empty key uses the saved one. Errors carry words fit to show.
-    public func checkOnline(provider: String = "", baseURL: String, key: String) async throws -> [String] {
+    public func checkOnline(provider: String = "", baseURL: String, key: String, account: String = "") async throws -> [String] {
         struct Out: Decodable { let models: [String] }
-        let data = try await call("POST", "/admin/cloud/check", json: ["provider": provider, "base_url": baseURL, "api_key": key])
+        let data = try await call("POST", "/admin/cloud/check", json: ["account": account, "provider": provider, "base_url": baseURL, "api_key": key])
         return try JSONDecoder().decode(Out.self, from: data).models
     }
 }
