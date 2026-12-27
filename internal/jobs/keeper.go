@@ -118,6 +118,7 @@ type job struct {
 // View is a job as people and apps see it.
 type View struct {
 	ID        string     `json:"id"`
+	Owner     string     `json:"owner,omitempty"` // the app's grant, "" for this computer's own person
 	Name      string     `json:"name"`
 	State     State      `json:"state"`
 	Closed    bool       `json:"closed"`
@@ -374,7 +375,7 @@ func (k *Keeper) Result(id string, who Who, n int) (Result, error) {
 }
 
 func (j *job) view() View {
-	v := View{ID: j.id, Name: j.spec.Name, State: StateRunning, Closed: j.closed, CreatedAt: j.at, Pieces: len(j.pieces),
+	v := View{ID: j.id, Owner: j.spec.Owner, Name: j.spec.Name, State: StateRunning, Closed: j.closed, CreatedAt: j.at, Pieces: len(j.pieces),
 		Done: j.counts[finished], Failed: j.counts[failed], Running: j.counts[running]}
 	if !j.ended.IsZero() {
 		t := j.ended

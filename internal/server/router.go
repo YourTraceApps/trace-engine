@@ -214,22 +214,23 @@ const fallbackCombine = "combine"
 // router picks the computer that answers each app's question. Its hot path
 // takes no locks: counters and records are atomics.
 type router struct {
-	node  *pool.Node
-	log   func(msg string, args ...any)
-	rules *rules.Watcher       // nil: always sharing, at the default cap
-	sys   func() models.System // this computer, read once
-	memGB func() float64       // its memory in GB (Config.MemoryGB when set)
-	disk  func() float64       // free GB where models are kept
-	comb  func() bool          // the combining programs are there; nil: no
-	dl    *downloads           // for the background download in progress
-	cmb   *combiner            // running a model together; nil: off
-	jobs  *jobHost             // running pieces of jobs; nil: off
-	big   *biggerSide          // models too big for memory; nil: off
-	self  *statusCache
-	busy  atomic.Int64
-	last  atomic.Pointer[answered]
-	fallb atomic.Pointer[fallback]
-	sent  sync.Map // member ID -> *atomic.Int64: questions being passed to it now
+	active activity // which computers answered which apps
+	node   *pool.Node
+	log    func(msg string, args ...any)
+	rules  *rules.Watcher       // nil: always sharing, at the default cap
+	sys    func() models.System // this computer, read once
+	memGB  func() float64       // its memory in GB (Config.MemoryGB when set)
+	disk   func() float64       // free GB where models are kept
+	comb   func() bool          // the combining programs are there; nil: no
+	dl     *downloads           // for the background download in progress
+	cmb    *combiner            // running a model together; nil: off
+	jobs   *jobHost             // running pieces of jobs; nil: off
+	big    *biggerSide          // models too big for memory; nil: off
+	self   *statusCache
+	busy   atomic.Int64
+	last   atomic.Pointer[answered]
+	fallb  atomic.Pointer[fallback]
+	sent   sync.Map // member ID -> *atomic.Int64: questions being passed to it now
 }
 
 // sending counts one question being passed to member id until the
@@ -346,7 +347,8 @@ func (rt *router) running() func() {
 	return func() { rt.busy.Add(-1) }
 }
 
-func (rt *router) answeredBy(name string) {
+func (rt *router) answeredBy(ctx context.Context, name string) {
+	rt.active.add(ctx, name)
 	rt.last.Store(&answered{by: name, at: time.Now().UTC()})
 }
 
@@ -423,7 +425,7 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 			return "", true // the app went away
 		}
 		name := c.member.Name
-		aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() { rt.answeredBy(name) }}
+		aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() { rt.answeredBy(r.Context(), name) }}
 		done := rt.sending(c.member.ID)
 		wrote, err := rt.node.Forward(ctx, c.member, body, aw)
 		done()

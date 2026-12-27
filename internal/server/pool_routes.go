@@ -201,7 +201,9 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 				AddedAt: m.AddedAt, Status: statusView(x)})
 		}
 		var last, fallback any
+		active := []appActivity{}
 		if rt != nil {
+			active = rt.active.list()
 			if a := rt.last.Load(); a != nil {
 				last = map[string]any{"by": a.by, "at": a.at}
 			}
@@ -282,6 +284,7 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			"phone_pairing": phonePairing,
 			"join":          join,
 			"last_answer":   last,
+			"activity":      active,
 			"fallback":      fallback,
 			"rules": map[string]any{
 				"share": rl.Share, "only_idle": rl.OnlyIdle, "not_on_battery": rl.NotOnBattery,

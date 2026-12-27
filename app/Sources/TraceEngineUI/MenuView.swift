@@ -129,7 +129,7 @@ public struct MenuView: View {
             separator
             sectionHeader("Your Computers")
             iconRow("desktopcomputer", content.computers?.title ?? "This Mac", content.computers?.detail ?? "Starting…", actions.showComputers)
-            iconRow("square.stack.3d.up", "Jobs", "Shared between your computers", actions.showJobs)
+            iconRow("waveform.path.ecg", "Activity", "Which computer did what", actions.showJobs)
             if let paused = content.sharingPaused {
                 MenuRow(action: paused ? actions.resumeSharing : actions.pauseSharing) {
                     Text(paused ? "Resume Sharing" : "Pause Sharing for an Hour")
@@ -199,7 +199,7 @@ public struct MenuView: View {
 
     private var statusLine: String {
         switch content.engine {
-        case .on: "On · ready for your apps and jobs"
+        case .on: "On · ready for your apps"
         case .starting: "Starting…"
         case .stopped: "Off · connected apps can't use it until you turn it on"
         case .off(let why): why
@@ -403,6 +403,10 @@ struct AppRow: View {
                 Text(usedText(app.lastUsedAt, now: now)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
+            if let url = Artwork.appURL(named: app.appName) {
+                Button("Open") { Artwork.openApp(url) }.controlSize(.small)
+                    .accessibilityLabel("Open \(app.appName)")
+            }
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 14))

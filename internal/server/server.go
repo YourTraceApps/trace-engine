@@ -350,7 +350,7 @@ func chat(cfg Config, forward http.Handler, rt *router, w http.ResponseWriter, r
 	}
 	defer rt.running()()
 	if rt != nil && !forwarded {
-		rt.answeredBy(thisComputer)
+		rt.answeredBy(r.Context(), thisComputer)
 	}
 	if asked == DefaultAlias {
 		d, err := defaultModel(cfg, r.Context())

@@ -395,7 +395,7 @@ func relayBigger(cfg Config, rt *router, w http.ResponseWriter, r *http.Request,
 	}
 	aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() {
 		if rt != nil {
-			rt.answeredBy(thisComputer)
+			rt.answeredBy(r.Context(), thisComputer)
 		}
 	}}
 	defer aw.done()

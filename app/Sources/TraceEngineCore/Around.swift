@@ -88,10 +88,32 @@ public struct Together: Equatable, Sendable {
     }
 }
 
+/// An app's questions since Trace Engine started, and who answered them.
+public struct AppActivity: Decodable, Sendable, Equatable, Identifiable {
+    public struct Place: Decodable, Sendable, Equatable {
+        public let name: String
+        public let done: Int
+        public init(name: String, done: Int) { self.name = name; self.done = done }
+    }
+    public let app: String
+    public let at: Date
+    public let `where`: [Place]
+    public var id: String { app }
+    public init(app: String, at: Date, where places: [Place]) { self.app = app; self.at = at; self.where = places }
+
+    public var answers: Int { `where`.reduce(0) { $0 + $1.done } }
+    /// The same parts a job has, so both are drawn alike.
+    public var places: [Job.Place] {
+        `where`.map { Job.Place(id: $0.name == "This computer" ? "" : $0.name, name: $0.name, running: 0, done: $0.done) }
+    }
+}
+
 /// A job given to this computer: a program run once for each input, spread
 /// across the person's computers.
 public struct Job: Decodable, Sendable, Equatable, Identifiable {
     public let id: String
+    /// The app that gave it, by its grant; nil for this computer's own person.
+    public let owner: String?
     public let name: String
     /// "running", "done", "failed" or "stopped".
     public let state: String
@@ -118,6 +140,7 @@ public struct Job: Decodable, Sendable, Equatable, Identifiable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        owner = try c.decodeIfPresent(String.self, forKey: .owner)
         name = try c.decode(String.self, forKey: .name)
         state = try c.decode(String.self, forKey: .state)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -129,15 +152,15 @@ public struct Job: Decodable, Sendable, Equatable, Identifiable {
         places = try c.decodeIfPresent([Place].self, forKey: .places) ?? []
     }
 
-    public init(id: String, name: String, state: String, createdAt: Date = Date(), pieces: Int, done: Int, failed: Int = 0,
+    public init(id: String, owner: String? = nil, name: String, state: String, createdAt: Date = Date(), pieces: Int, done: Int, failed: Int = 0,
                 secondsLeft: Int? = nil, computers: [String]? = nil, places: [Place] = []) {
-        self.places = places
+        self.places = places; self.owner = owner
         self.id = id; self.name = name; self.state = state; self.createdAt = createdAt; self.pieces = pieces
         self.done = done; self.failed = failed; self.secondsLeft = secondsLeft; self.computers = computers
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, state, pieces, done, failed, computers, places = "where", createdAt = "created_at", secondsLeft = "seconds_left"
+        case id, owner, name, state, pieces, done, failed, computers, places = "where", createdAt = "created_at", secondsLeft = "seconds_left"
     }
 
     public var running: Bool { state == "running" }

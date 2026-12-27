@@ -948,7 +948,7 @@ func (c *combiner) serve(cfg Config, rt *router, w http.ResponseWriter, r *http.
 	}
 	aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() {
 		if !forwarded {
-			rt.answeredBy(togetherName)
+			rt.answeredBy(r.Context(), togetherName)
 		}
 	}}
 	defer aw.done()
@@ -1102,7 +1102,7 @@ func (rt *router) routeCombined(cfg Config, w http.ResponseWriter, r *http.Reque
 		if ctx.Err() != nil {
 			return "", combinedDone
 		}
-		aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() { rt.answeredBy(togetherName) }}
+		aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() { rt.answeredBy(r.Context(), togetherName) }}
 		done := rt.sending(m.ID)
 		wrote, err := rt.node.Forward(ctx, m, body, aw)
 		done()

@@ -75,7 +75,7 @@ private struct MenuRoot: View {
                 setup: { show(.computers) },
                 quit: { NSApp.terminate(nil) })
             a.showComputers = { show(.computers) }
-            a.showJobs = { show(.jobs) }
+            a.showJobs = { show(.activity) }
             a.cancelDownload = { state.downloads.cancel() }
             a.chooseOnline = { state.chooseOnline($0) }
             a.setUpOnline = { show(.models) }

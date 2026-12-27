@@ -131,25 +131,31 @@ public enum Artwork {
         // "Trace Chat · Anna's iPhone" is Trace Chat's icon.
         let name = full.components(separatedBy: " · ").first ?? full
         if let cached = iconCache[name] { return cached }
-        var found: NSImage?
-        // Apps Trace knows by bundle ID, wherever they are installed.
-        let known = ["Trace Chat": "com.thomaspeel.tracechat", "Trace Engine": "com.thomaspeel.traceengine"]
-        if let id = known[name], let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-            found = NSWorkspace.shared.icon(forFile: url.path)
-        } else if let running = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }),
-           let icon = running.icon {
-            found = icon
-        } else {
-            let home = FileManager.default.homeDirectoryForCurrentUser.path
-            for dir in ["/Applications", home + "/Applications", "/System/Applications"] {
-                let path = dir + "/" + name + ".app"
-                if FileManager.default.fileExists(atPath: path) {
-                    found = NSWorkspace.shared.icon(forFile: path)
-                    break
-                }
-            }
-        }
+        let found = installed(name).map { NSWorkspace.shared.icon(forFile: $0.path) }
         iconCache[name] = found
         return found
+    }
+
+    /// Where a connected app is on this Mac, to open it, or nil when it
+    /// can't be found or runs on another device.
+    @MainActor public static func appURL(named full: String) -> URL? {
+        full.contains(" · ") ? nil : installed(full)
+    }
+
+    @MainActor private static func installed(_ name: String) -> URL? {
+        // Apps Trace knows by bundle ID, wherever they are installed.
+        let known = ["Trace Chat": "com.thomaspeel.tracechat", "Trace Engine": "com.thomaspeel.traceengine"]
+        if let id = known[name], let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) { return url }
+        if let url = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name })?.bundleURL { return url }
+        guard !name.isEmpty, !name.contains("/") else { return nil }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["/Applications", home + "/Applications", "/System/Applications"]
+            .map { URL(fileURLWithPath: $0 + "/" + name + ".app") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// Opens a connected app, or brings it to the front.
+    @MainActor public static func openApp(_ url: URL) {
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 }

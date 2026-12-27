@@ -359,6 +359,7 @@ func (c *Client) ScreenPool(ctx context.Context) (PoolState, error) {
 // Job is one job given to this computer.
 type Job struct {
 	ID          string     `json:"id"`
+	Owner       string     `json:"owner,omitempty"` // the app that gave it
 	Name        string     `json:"name"`
 	State       string     `json:"state"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -369,6 +370,15 @@ type Job struct {
 	Running     int        `json:"running"`
 	SecondsLeft *int       `json:"seconds_left,omitempty"`
 	Computers   []string   `json:"computers,omitempty"`
+	Where       []JobPlace `json:"where,omitempty"`
+}
+
+// JobPlace is one computer's part in a job; ID is "" for this computer.
+type JobPlace struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Running int    `json:"running"`
+	Done    int    `json:"done"`
 }
 
 // Jobs lists the jobs given to this computer, newest first.

@@ -160,7 +160,7 @@ function viewSetup() {
     body = hero("Welcome to Trace Engine", "Put all your computers to work as one.") +
       `<div class="group">
         ${point(icons.computers, "Connect your computers", "Macs, Windows PCs and Linux machines, on your own network.")}
-        ${point(icons.jobs, "Share the work", "Give a job many files, and each computer takes some of them.")}
+        ${point(icons.jobs, "Share the work", "A big job is split up, and each computer takes some of it.")}
         ${point(icons.apps, "Use it from your apps", "Apps you approve can run jobs and use private AI models.")}
         ${row(S.os === "windows" ? "This PC brings" : "This computer brings", sys ? `${esc(sys.chip || "Processor")} · ${sys.memory_gb} GB of memory` : "Checking…")}
       </div>`;
@@ -204,7 +204,7 @@ function viewSetup() {
         ${d ? row("Still downloading", esc(d.model)) : ""}
         ${row("Find it in the tray", "The Trace loop icon")}
         ${row("Connect more computers", "Settings › Computers")}
-        ${row("Share a job between them", "Settings › Jobs shows how")}
+        ${row("See which computer did what", "Settings › Activity")}
         ${row("Connect an app", "Use its Connect Trace button")}
       </div>`;
     primary = `<button class="primary" data-act="finish">Done</button>`;
@@ -219,7 +219,7 @@ function viewSetup() {
 // may ask, and the rest.
 
 function viewSettings() {
-  const tabs = [["computers", "Computers"], ["jobs", "Jobs"], ["models", "AI Models"], ["apps", "Apps"], ["general", "General"]];
+  const tabs = [["computers", "Computers"], ["jobs", "Activity"], ["models", "AI Models"], ["apps", "Apps"], ["general", "General"]];
   let body = "";
   if (!S || !S.gateway_up) body = `<p class="note">Trace Engine isn't running. Start it from the tray menu.</p>`;
   else if (ui.tab === "general") body = tabGeneral();
@@ -541,16 +541,19 @@ function jobDetail(j) {
 }
 
 function tabJobs() {
-  const jobs = S.jobs || [];
-  const cmd = (S.os === "windows" ? ".\\TraceEngine.exe" : "traceengine") + " run photos --each photos/*.jpg --out smaller";
-  return `<div class="group-title">Jobs</div><div class="group">${jobs.length ? jobs.map((j) => `<div class="row"><div class="grow"><div class="label">${esc(j.name)}</div>
+  const jobs = S.jobs || [], answers = pool()?.activity || [];
+  const appOf = (j) => (S.apps || []).find((a) => a.id === j.owner)?.app_name;
+  const total = (a) => (a.where || []).reduce((n, w) => n + (Number(w.done) || 0), 0);
+  const nothing = !jobs.length && !answers.length ? `<div class="group"><div class="row muted">Nothing yet. Use a connected app as you normally would, and you'll see here which of your computers did the work.</div></div>` : "";
+  return nothing + (jobs.length ? `<div class="group-title">Shared jobs</div><div class="group">${jobs.map((j) => `<div class="row"><div class="grow"><div class="label">${esc(j.name)}</div>
+      ${appOf(j) ? `<div class="sub">${esc(appOf(j))}</div>` : ""}
       ${(j.where || []).length ? jobPlaces(j) : j.state === "running" ? `<div class="progress"><div style="width:${Math.max(2, j.pieces ? 100 * (j.done + j.failed) / j.pieces : 0)}%"></div></div>` : ""}
-      <div class="sub">${jobDetail(j)}</div></div>${j.state === "running" ? `<button data-act="stopJob" data-id="${esc(j.id)}">Stop</button>` : ""}</div>`).join("")
-    : `<div class="row muted">Nothing yet. Jobs you start, and ones your apps start, show up here.</div>`}</div>
-    <div class="group-title">Start one</div><div class="group"><div class="row"><div class="grow"><div class="label">Make a folder of photos smaller</div>
-      <div class="sub">Trace Engine picks the computers and shares the photos between them. In a terminal:</div>
-      <div class="cmd selectable">${cmd}</div><div class="sub">In place of “photos” you can name any program built for WebAssembly.</div></div></div></div>
-    <div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
+      <div class="sub">${jobDetail(j)}</div></div>${j.state === "running" ? `<button data-act="stopJob" data-id="${esc(j.id)}">Stop</button>` : ""}</div>`).join("")}</div>` : "") +
+    (answers.length ? `<div class="group-title">AI answers</div><div class="group">${answers.map((a) => `<div class="row"><div class="grow"><div class="label">${esc(a.app)}</div>
+      ${jobPlaces({ pieces: total(a), where: (a.where || []).map((w) => ({ id: w.name === "This computer" ? "" : w.name, name: w.name, done: w.done })) })}</div>
+      <span class="muted">${total(a)} ${total(a) === 1 ? "answer" : "answers"}</span></div>`).join("")}</div>
+      <p class="note">Since Trace Engine started. It counts answers and never keeps what was asked.</p>` : "") +
+    `<div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
 }
 
 function tabComputers() {

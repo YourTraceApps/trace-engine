@@ -180,7 +180,7 @@ final class AppState {
     }
 
     /// Sample jobs, for the preview tool.
-    func sample(_ jobs: [Job], _ pool: PoolState) { jobList = jobs; self.pool = pool }
+    func sample(_ jobs: [Job], _ pool: PoolState, _ apps: [ConnectedApp]) { jobList = jobs; self.pool = pool; self.apps = apps }
 
     func stopJob(_ job: Job) {
         Task { try? await client.stopJob(job.id); await refresh() }

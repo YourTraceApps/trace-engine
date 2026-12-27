@@ -342,7 +342,7 @@ func (h *jobHost) routes(who jobs.Who) http.Handler {
 	// An app is not told which computers did its work.
 	shown := func(v jobs.View) jobs.View {
 		if !who.All {
-			v.Computers, v.Where = nil, nil
+			v.Owner, v.Computers, v.Where = "", nil, nil
 		}
 		return v
 	}

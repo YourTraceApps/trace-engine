@@ -19,9 +19,8 @@
 <sub>The app's own screens, with example computers.</sub>
 
 More computer, from the computers you already own. Connect a Mac mini, a PC or
-a Linux server with a short code. Jobs you start in Trace Engine, and
-questions from your apps, then run on whichever computer is free, or several
-at once. You can always see where each one ran.
+a Linux server with a short code. What your apps ask
+for then runs on whichever computer is free, or several at once. You can always see where each one ran.
 
 This is the first version. [The roadmap](ROADMAP.md) says where it's going
 next, starting with using whole apps on another computer.
@@ -31,7 +30,7 @@ next, starting with using whole apps on another computer.
 | Feature | What you get |
 |---|---|
 | **Adds your computers together** | One picture of the processors, graphics, memory and free storage you own, and what each computer is doing. |
-| **Shares out big jobs** | Drop in photos on a Mac, or run a program of your own on many files from any computer. Every free computer takes some. Each job runs sealed off from your files and the network. |
+| **Shares out big jobs** | An app, or a program of your own, can give Trace Engine many files to work through. Every free computer takes some. Each job runs sealed off from your files and the network. |
 | **Runs AI models** | Recommends one for your memory, and sends each question to the best computer that's free. |
 | **Runs bigger models** | Up to four computers can hold one model between them. One computer can also use its storage to run a model larger than its memory. |
 | **Respects whoever is using a computer** | Each one keeps its own rules. To begin with, a laptop helps only while it's plugged in and nobody is using it, and a desktop helps at any time. |
@@ -114,17 +113,17 @@ and the same steps in Python and TypeScript.
 
 ## Run a job
 
-On a Mac, open **Settings › Jobs**, drop in some photos, and smaller copies land in your Downloads
-folder. Trace Engine shares the photos between whichever computers are free.
-
-![A job of 2,400 photos shared between four computers](docs/images/jobs.png)
-
-It also runs programs of your own, built for WebAssembly, once for each file.
-On Windows and Linux, jobs start from the command line:
+Apps you allow can share big jobs between your computers. You can too, from the
+command line, with a program of your own built for WebAssembly or the photo
+shrinker that comes with Trace Engine:
 
 ```sh
 trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
 ```
+
+**Settings › Activity** shows which computer did what.
+
+![Activity: a job of 2,400 photos shared between four computers, and AI answers by app](docs/images/activity.png)
 
 [More about jobs](docs/jobs.md)
 

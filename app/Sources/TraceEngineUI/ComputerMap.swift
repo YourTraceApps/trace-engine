@@ -183,25 +183,27 @@ private struct EmptyTile: View {
 
 /// Which computers did a job, as one bar in their colours with a key.
 public struct JobPlaces: View {
-    let job: Job
-    public init(job: Job) { self.job = job }
+    let places: [Job.Place]
+    let total: Int
+    public init(job: Job) { places = job.places; total = job.pieces }
+    public init(activity: AppActivity) { places = activity.places; total = activity.answers }
     static let colours: [Color] = [.accentColor, .orange, .teal, .purple, .pink, .green]
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { g in
                 HStack(spacing: 1.5) {
-                    ForEach(Array(job.places.enumerated()), id: \.offset) { i, p in
+                    ForEach(Array(places.enumerated()), id: \.offset) { i, p in
                         Rectangle().fill(Self.colours[i % Self.colours.count])
-                            .frame(width: max(0, g.size.width * CGFloat(p.done) / CGFloat(max(1, job.pieces)) - 1.5))
+                            .frame(width: max(0, g.size.width * CGFloat(p.done) / CGFloat(max(1, total)) - 1.5))
                     }
                     Spacer(minLength: 0)
                 }
             }
             .frame(height: 7).background(Color.primary.opacity(0.08)).clipShape(Capsule())
-            .animation(.easeOut(duration: 0.3), value: job.done)
+            .animation(.easeOut(duration: 0.3), value: places)
             HStack(spacing: 12) {
-                ForEach(Array(job.places.enumerated()), id: \.offset) { i, p in
+                ForEach(Array(places.enumerated()), id: \.offset) { i, p in
                     HStack(spacing: 5) {
                         Circle().fill(Self.colours[i % Self.colours.count]).frame(width: 7, height: 7)
                         Text("\(p.id.isEmpty ? "This Mac" : p.name) \(p.done)").monospacedDigit().lineLimit(1)

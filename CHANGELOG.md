@@ -6,7 +6,8 @@ The first public version.
 
 - See the computers on your network and connect them with one click and a code.
 - See everything they add up to, and what each one is doing.
-- Drop photos in and they're made smaller on whichever computers are free.
+- See which of your computers did the work for each app, under Activity.
+- Open a connected app from Trace Engine (Mac).
 - Run AI models on your own computers and approve the apps that use them.
 - Send each question to the best computer that's free.
 - Run one model on up to four computers together.

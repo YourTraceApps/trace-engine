@@ -23,8 +23,8 @@ will shape the order.
    first version will build on the screen sharing macOS already has.
 2. **Services on a Linux server.** Start something like a media server or a
    database on it, and open it from your laptop as if it were there.
-3. **More jobs from the window**, on Windows and Linux too, starting with
-   converting video.
+3. **More apps that share their big jobs**, starting with ones that work
+   through many files, such as photos and scans.
 
 ## After that
 

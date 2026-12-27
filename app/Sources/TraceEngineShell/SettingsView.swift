@@ -4,10 +4,10 @@ import TraceEngineCore
 import TraceEngineUI
 
 /// Which Settings tab is showing. The menu opens Settings on a given tab.
-enum SettingsTab: String, Hashable { case computers, jobs, models, apps, general }
+enum SettingsTab: String, Hashable { case computers, activity, models, apps, general }
 
 /// The one place to change Trace Engine after setup: the computers first,
-/// then what they do (jobs, AI models), who may ask, and the rest.
+/// then what they do (activity, AI models), who may ask, and the rest.
 struct SettingsView: View {
     @Bindable var state: AppState
 
@@ -16,9 +16,9 @@ struct SettingsView: View {
             ComputersTab(computers: state.computers, jobs: state.jobList)
                 .tabItem { Label("Computers", systemImage: "desktopcomputer") }
                 .tag(SettingsTab.computers)
-            JobsTab(state: state)
-                .tabItem { Label("Jobs", systemImage: "square.stack.3d.up") }
-                .tag(SettingsTab.jobs)
+            ActivityTab(state: state)
+                .tabItem { Label("Activity", systemImage: "waveform.path.ecg") }
+                .tag(SettingsTab.activity)
             state.modelsWindow.embeddedView(engine: state.status == nil ? nil : AnyView(
                 EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })))
                 .tabItem { Label("AI Models", systemImage: "cpu") }
@@ -102,6 +102,10 @@ private struct AppsTab: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if let url = Artwork.appURL(named: app.appName) {
+                            Button("Open") { Artwork.openApp(url) }.controlSize(.small)
+                                .accessibilityLabel("Open \(app.appName)")
+                        }
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                     }
                     .contentShape(Rectangle())

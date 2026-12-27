@@ -401,7 +401,7 @@ public struct SetupView: View {
                 Text("Find it in the menu bar")
             }
             LabeledContent("Connect more computers", value: "Settings › Computers")
-            LabeledContent("Run a program on all of them", value: "Settings › Jobs")
+            LabeledContent("See which computer did what", value: "Settings › Activity")
             LabeledContent("Connect an app", value: "Use its Connect Trace button")
         }
         .formStyle(.grouped)
