@@ -149,11 +149,8 @@ public struct ModelsView: View {
 
     /// What sits at the top in Settings: the AI engine's own state.
     let engine: AnyView?
-    /// What apps asked lately, in Settings.
-    let requests: AnyView?
 
-    public init(content: ModelsContent, actions: ModelsActions, engine: AnyView? = nil, requests: AnyView? = nil) {
-        self.requests = requests
+    public init(content: ModelsContent, actions: ModelsActions, engine: AnyView? = nil) {
         self.content = content
         self.actions = actions
         self.engine = engine
@@ -168,7 +165,6 @@ public struct ModelsView: View {
         Form {
             inUseCard
             jobSection
-            if let requests { requests }
             if let engine { Section { engine } }
 
             if !content.installed.isEmpty {

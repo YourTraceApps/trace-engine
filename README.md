@@ -137,7 +137,7 @@ you like.
 - Activity keeps which app used which computer, when, and the names of jobs. It
   stays on this computer until you clear it.
 - Prompts, answers and keys are never logged. The last 50 questions your apps
-  asked show under AI Models, in memory only, until you clear them or Trace
+  asked show in Activity, in memory only, until you clear them or Trace
   Engine closes.
 
 It controls the apps that connect through it. The model runtime underneath,

@@ -8,6 +8,8 @@ import TraceEngineUI
 /// start here.
 struct ActivityTab: View {
     @Bindable var state: AppState
+    /// An app shown open from the start, for the preview tool.
+    var opened: String?
     @State private var allJobs = false
     @State private var clearing = false
 
@@ -35,7 +37,7 @@ struct ActivityTab: View {
                 if nothing { empty } else { summary }
             } footer: {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Kept on this Mac until you clear it. What was asked isn't saved.")
+                    Text("Kept on this Mac until you clear it. The questions themselves are never saved.")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if !nothing { Button("Clear History…") { clearing = true }.controlSize(.small) }
@@ -53,15 +55,7 @@ struct ActivityTab: View {
             if !history.answers.isEmpty {
                 Section("AI answers") {
                     ForEach(history.answers) { a in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 10) {
-                                AppIcon(name: a.app).frame(width: 24, height: 24)
-                                Text(a.app).lineLimit(1)
-                                Spacer()
-                                Text(many(a.answers, "answer")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            JobPlaces(activity: a).padding(.leading, 34)
-                        }
+                        AppAnswers(activity: a, asked: state.requests.filter { $0.app == a.app }, open: a.app == opened)
                     }
                 }
             }
@@ -103,7 +97,7 @@ struct ActivityTab: View {
         let monthly = bars.count > 1 && bars[1].at.timeIntervalSince(bars[0].at) > 26 * 86400
         let unit: Calendar.Component = state.stretch == .today ? .hour : monthly ? .month : .day
         return VStack(alignment: .leading, spacing: 10) {
-            Text("\(many(history.total, "answer")) · \(many(history.jobCount, "job"))").font(.system(size: 14, weight: .semibold)).monospacedDigit()
+            Text([history.total > 0 ? many(history.total, "answer") : nil, history.jobCount > 0 ? many(history.jobCount, "job") : nil].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14, weight: .semibold)).monospacedDigit()
             Chart(bars) { b in
                 BarMark(x: .value("When", b.at, unit: unit), y: .value("Answers", b.answers)).foregroundStyle(by: .value("Kind", "Answers"))
                 BarMark(x: .value("When", b.at, unit: unit), y: .value("Jobs", b.jobs)).foregroundStyle(by: .value("Kind", "Jobs"))
@@ -149,8 +143,8 @@ struct ActivityTab: View {
 
 /// The Activity tab with samples, for the preview tool.
 @MainActor
-public func activityPreview(_ history: ActivityHistory, _ pool: PoolState, _ stretch: Stretch = .week) -> some View {
+public func activityPreview(_ history: ActivityHistory, _ pool: PoolState, _ stretch: Stretch = .week, asked: [RecentRequest] = [], opened: String? = nil) -> some View {
     let s = AppState()
-    s.sample(history.jobs, pool, [], history, stretch)
-    return ActivityTab(state: s)
+    s.sample(history.jobs, pool, [], history, stretch, asked)
+    return ActivityTab(state: s, opened: opened)
 }

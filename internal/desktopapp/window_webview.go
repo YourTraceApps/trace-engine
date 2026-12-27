@@ -87,7 +87,6 @@ func runWindow(dir, view, tab string) {
 		"te_removeComputer":    b.RemoveComputer,
 		"te_setRules":          b.SetRules,
 		"te_setJobs":           b.SetJobs,
-		"te_clearRequests":     b.ClearRequests,
 		"te_showActivity":      b.ShowActivity,
 		"te_clearActivity":     b.ClearActivity,
 		"te_setAppJobs":        b.SetAppJobs,

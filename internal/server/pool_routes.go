@@ -325,12 +325,6 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
-	mux.HandleFunc("DELETE /admin/requests", func(w http.ResponseWriter, r *http.Request) {
-		if rt != nil {
-			rt.active.forget()
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
 	mux.HandleFunc("GET /admin/pool/jobs", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"on": rt.jobs != nil && rt.jobs.on()})
 	})

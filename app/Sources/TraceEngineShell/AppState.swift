@@ -22,6 +22,8 @@ final class AppState {
     private(set) var pool: PoolState?
     /// Jobs given to this Mac, newest first.
     private(set) var jobList: [Job] = []
+    /// Set for previews, which must never show the person's own activity.
+    private var sampled = false
     /// What the Activity page shows, and the stretch and app it looks at.
     private(set) var history: ActivityHistory?
     var stretch: Stretch = .today { didSet { if stretch != oldValue { loadHistory() } } }
@@ -188,7 +190,9 @@ final class AppState {
     }
 
     /// Sample jobs, for the preview tool.
-    func sample(_ jobs: [Job], _ pool: PoolState, _ apps: [ConnectedApp], _ history: ActivityHistory? = nil, _ stretch: Stretch = .week) {
+    func sample(_ jobs: [Job], _ pool: PoolState, _ apps: [ConnectedApp], _ history: ActivityHistory? = nil, _ stretch: Stretch = .week, _ requests: [RecentRequest] = []) {
+        sampled = true
+        self.requests = requests
         self.history = history; if history != nil { self.stretch = stretch }
         jobList = jobs; self.pool = pool; self.apps = apps }
 
@@ -198,14 +202,13 @@ final class AppState {
         history = h
     }
 
-    private func loadHistory() { Task { await readHistory() } }
+    private func loadHistory() {
+        guard !sampled else { return }
+        Task { await readHistory() }
+    }
 
     func clearHistory() {
         Task { try? await client.clearActivity(); await refresh() }
-    }
-
-    func clearRequests() {
-        Task { try? await client.clearRequests(); await refresh() }
     }
 
     func stopJob(_ job: Job) {

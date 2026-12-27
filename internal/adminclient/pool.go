@@ -448,11 +448,6 @@ func (c *Client) Requests(ctx context.Context) ([]Request, error) {
 	return out, err
 }
 
-// ClearRequests forgets them.
-func (c *Client) ClearRequests(ctx context.Context) error {
-	return c.call(ctx, http.MethodDelete, "/admin/requests", nil, nil)
-}
-
 // StopJob stops a job.
 func (c *Client) StopJob(ctx context.Context, id string) error {
 	return c.call(ctx, http.MethodDelete, "/admin/v1/jobs/"+url.PathEscape(id), nil, nil)

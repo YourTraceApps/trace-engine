@@ -190,6 +190,13 @@ details.advanced .inner { display: flex; flex-direction: column; gap: 10px; marg
 .bars { display: flex; align-items: flex-end; gap: 2px; height: 56px; margin-top: 10px; border-bottom: 1px solid var(--line); }
 .bars i { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; }
 .barends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; color: var(--dim); }
+details[data-act="askedBy"] summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
+details[data-act="askedBy"] summary::-webkit-details-marker { display: none; }
+details[data-act="askedBy"] summary .muted::after { content: "›"; display: inline-block; margin-left: 8px; transition: transform .15s; }
+details[data-act="askedBy"][open] summary .muted::after { transform: rotate(90deg); }
+.asked { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; font-size: 13px; }
+.asked p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.asked span { flex: none; font-size: 12px; color: var(--dim); }
 .shares { display: flex; gap: 1px; height: 7px; margin: 7px 0 5px; border-radius: 4px; overflow: hidden; background: var(--line); }
 .key { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--dim); }
 .key i { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; }

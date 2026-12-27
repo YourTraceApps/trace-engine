@@ -8,7 +8,7 @@ The first public version.
 - See everything they add up to, and what each one is doing.
 - See which of your computers did the work for each app, under Activity.
 - Activity remembers every answer and job, by day and by app, until you clear it.
-- See what your apps asked lately under AI Models. It's never saved.
+- Click an app in Activity to see what it asked lately. That part is never saved.
 - Open a connected app from Trace Engine (Mac).
 - Run AI models on your own computers and approve the apps that use them.
 - Send each question to the best computer that's free.

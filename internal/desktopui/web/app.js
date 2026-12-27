@@ -307,17 +307,13 @@ function biggerSection() {
   return `<div class="group-title">Bigger models</div><div class="group">${rows.join("")}</div>${b.error ? `<p class="note warn">${esc(b.error)}</p>` : ""}`;
 }
 
-// What apps asked lately. The words come from apps, so they are escaped.
-function requestsSection() {
-  const all = S.requests || [];
-  if (!all.length) return "";
-  const shown = ui.allRequests ? all : all.slice(0, 5);
-  return `<div class="group-title">Recent requests</div><div class="group">${shown.map((q) => `<div class="row"><div class="grow">
-      <details data-act="request" data-id="${Number(q.id)}" ${ui.openRequest === Number(q.id) ? "open" : ""}><summary class="label">${q.hidden ? "Asked from a phone" : esc(String(q.question || "No words, such as a picture").slice(0, 140))}</summary>
-        ${q.hidden ? `<div class="sub">What phones ask isn't shown.</div>` : `<div class="sub selectable" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(q.question)}</div>`}</details>
-      <div class="sub">${[esc(q.app), q.model === "default" ? "model in use" : esc(q.model), q.by === "Online" ? "answered online" : `answered by ${q.by === "This computer" ? "this computer" : esc(q.by)}`, q.times > 1 ? `${Number(q.times)} times` : ""].filter(Boolean).join(" · ")}</div></div></div>`).join("")}</div>
-    <div class="inline" style="margin-top:10px">${all.length > 5 ? `<button data-act="allRequests">${ui.allRequests ? "Show Fewer" : `Show All ${all.length}`}</button>` : ""}<button data-act="clearRequests">Clear</button></div>
-    <p class="note">Kept only until Trace Engine closes, and never saved.</p>`;
+// What one app asked lately, under its answers on the Activity page. The
+// words come from apps, so they are escaped.
+function askedBy(app) {
+  const all = (S.requests || []).filter((q) => q.app === app), shown = all.filter((q) => !q.hidden).slice(0, 10);
+  if (!shown.length) return `<div class="sub">${all.length ? "What phones ask isn't shown." : "Nothing asked since Trace Engine opened."}</div>`;
+  const time = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return shown.map((q) => `<div class="asked"><span>${esc(time(q.at))}</span><p>${esc(q.question || "A picture or file")}</p><span>${q.by === "This computer" ? "This computer" : esc(q.by)}</span></div>`).join("");
 }
 
 function tabModels() {
@@ -337,7 +333,7 @@ function tabModels() {
           `<option value="${esc(m.name)}" ${!bigger()?.in_use && m.name === cur?.name ? "selected" : ""}>${esc(tierLabel(m.name))}</option>`).join("")}</select>
       </div></div></div>
       <p class="note">${esc([bigger()?.in_use ? "" : note, "Apps get this one unless they ask for another."].filter(Boolean).join(" "))}</p>
-      ${requestsSection()}<div class="group-title">On ${esc(here())}</div><div class="group">${ms.map((m) =>
+      <div class="group-title">On ${esc(here())}</div><div class="group">${ms.map((m) =>
         `<div class="row"><div class="grow">${esc(m.name)}${whereLine(m.name) ? `<div class="sub">${whereLine(m.name)}</div>` : ""}</div><div class="value">${sizeOf(m.size_bytes)}</div>
           <button class="icon danger" title="Remove" data-act="deleteModel" data-name="${esc(m.name)}">Remove</button></div>`).join("")}</div>`;
   }
@@ -580,16 +576,16 @@ function tabJobs() {
     ${names.length > 1 || chosen ? `<select data-act="activityApp"><option value="">All apps</option>${names.map((n) => `<option value="${esc(n)}" ${n === chosen ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}</div>`;
   const nothing = !jobs.length && !answers.length;
   return top + (nothing ? `<div class="group"><div class="row muted">Nothing ${(ui.stretch || "today") === "today" ? "yet today" : "here yet"}. Use a connected app as you normally would, and you'll see here which of your computers did the work.</div></div>`
-    : `<div class="group"><div class="row"><div class="grow"><div class="label">${many(a.total, "answer")} · ${many(a.job_count, "job")}</div>${activityBars(a)}</div></div></div>`) +
+    : `<div class="group"><div class="row"><div class="grow"><div class="label">${[a.total ? many(a.total, "answer") : "", a.job_count ? many(a.job_count, "job") : ""].filter(Boolean).join(" · ")}</div>${activityBars(a)}</div></div></div>`) +
     (jobs.length ? `<div class="group-title">Shared jobs</div><div class="group">${jobs.slice(0, ui.allJobs ? 100 : 5).map((j) => `<div class="row"><div class="grow"><div class="label">${esc(j.name)}</div>
       <div class="sub">${[esc(j.app || ""), esc(day(j.created_at))].filter(Boolean).join(" · ")}</div>
       ${(j.where || []).length ? jobPlaces(j) : j.state === "running" ? `<div class="progress"><div style="width:${Math.max(2, j.pieces ? 100 * (j.done + j.failed) / j.pieces : 0)}%"></div></div>` : ""}
       <div class="sub">${jobDetail(j)}</div></div>${j.state === "running" ? `<button data-act="stopJob" data-id="${esc(j.id)}">Stop</button>` : ""}</div>`).join("")}</div>
       ${jobs.length > 5 ? `<div class="inline" style="margin-top:10px"><button data-act="allJobs">${ui.allJobs ? "Show Fewer" : `Show ${jobs.length < a.job_count ? "the Last" : "All"} ${jobs.length}`}</button></div>` : ""}` : "") +
-    (answers.length ? `<div class="group-title">AI answers</div><div class="group">${answers.map((x) => `<div class="row"><div class="grow"><div class="label">${esc(x.app)}</div>
-      ${jobPlaces({ pieces: total(x), where: (x.where || []).map((w) => ({ id: w.name === "This computer" ? "" : w.name, name: w.name, done: w.done })) })}</div>
-      <span class="muted">${many(total(x), "answer")}</span></div>`).join("")}</div>` : "") +
-    `<div class="inline" style="margin-top:12px"><p class="note" style="flex:1;margin:0">Kept on ${esc(here())} until you clear it. What was asked isn't saved.</p>${nothing ? "" : `<button data-act="clearActivity">Clear History…</button>`}</div>
+    (answers.length ? `<div class="group-title">AI answers</div><div class="group">${answers.map((x) => `<div class="row"><div class="grow"><details data-act="askedBy" data-app="${esc(x.app)}" ${ui.askedBy === x.app ? "open" : ""}>
+      <summary><span class="label">${esc(x.app)}</span><span class="muted">${many(total(x), "answer")}</span></summary>${askedBy(x.app)}</details>
+      ${jobPlaces({ pieces: total(x), where: (x.where || []).map((w) => ({ id: w.name === "This computer" ? "" : w.name, name: w.name, done: w.done })) })}</div></div>`).join("")}</div>` : "") +
+    `<div class="inline" style="margin-top:12px"><p class="note" style="flex:1;margin:0">Kept on ${esc(here())} until you clear it. The questions themselves are never saved.</p>${nothing ? "" : `<button data-act="clearActivity">Clear History…</button>`}</div>
     <div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
 }
 
@@ -920,13 +916,11 @@ const actions = {
   },
   refuseConnect: () => act(() => call("rejectJoin"), () => call("closeWindow")),
   closeWindow: () => call("closeWindow"),
-  allRequests() { ui.allRequests = !ui.allRequests; render(); },
   async stretch(el) { ui.stretch = el.dataset.range; ui.allJobs = false; await showActivity(); },
   allJobs() { ui.allJobs = !ui.allJobs; render(); },
   clearActivity() {
     if (confirm("Clear all activity? Every answer count and finished job is forgotten. This can't be undone.")) act(() => call("clearActivity"));
   },
-  clearRequests: () => act(() => call("clearRequests")),
   stopJob: (el) => act(() => call("stopJob", el.dataset.id)),
   resumeSharing: () => act(() => call("resumeSharing")),
   pauseSharing: () => act(() => call("pauseSharing")),
@@ -1095,9 +1089,9 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("toggle", (e) => {
-  if (e.target.dataset?.act === "request") {
-    const id = Number(e.target.dataset.id);
-    if (e.target.open) ui.openRequest = id; else if (ui.openRequest === id) ui.openRequest = 0;
+  if (e.target.dataset?.act === "askedBy") {
+    const app = e.target.dataset.app;
+    if (e.target.open) ui.askedBy = app; else if (ui.askedBy === app) ui.askedBy = "";
   }
   if (e.target.matches?.("details.advanced")) {
     ui.advancedOpen = e.target.open;

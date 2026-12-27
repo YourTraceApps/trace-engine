@@ -302,13 +302,6 @@ func (b *Bridge) ClearActivity() error {
 	return b.Client.ClearActivity(c)
 }
 
-// ClearRequests forgets what apps asked lately.
-func (b *Bridge) ClearRequests() error {
-	c, cancel := ctx()
-	defer cancel()
-	return b.Client.ClearRequests(c)
-}
-
 // SetJobs says whether this computer runs jobs for the others.
 func (b *Bridge) SetJobs(on bool) error {
 	return words(b.do(func(c context.Context) error { return b.Client.SetJobs(c, on) }))

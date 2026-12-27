@@ -291,8 +291,6 @@ extension AdminClient {
         try gatewayDecoder().decode([RecentRequest].self, from: await call("GET", "/admin/requests"))
     }
 
-    public func clearRequests() async throws { _ = try await call("DELETE", "/admin/requests") }
-
     /// Runs one of the jobs that come with Trace Engine on whichever
     /// computers are free, once for each input, and returns its id.
     public func startJob(_ program: String, name: String, inputs: [Data]) async throws -> String {
