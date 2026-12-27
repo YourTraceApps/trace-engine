@@ -1,0 +1,35 @@
+name: Mac
+
+# Apart from CI because GitHub is often short of Macs and fails a job that
+# waits too long for one. Releases are also tested on a Mac before they go out.
+on:
+  pull_request:
+    paths: ["app/**", "scripts/build-app.sh", ".github/workflows/mac.yml"]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -p 2 ./...
+      - name: Build the app
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: swift build
+      - name: Test the app
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: swift test

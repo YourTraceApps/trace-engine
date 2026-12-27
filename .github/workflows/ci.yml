@@ -31,25 +31,3 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -p 2 ./...
-
-  # One job for both halves: GitHub is often short of Macs to run on.
-  mac:
-    name: Mac
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: Vet
-        run: go vet ./...
-      - name: Test
-        run: go test -p 2 ./...
-      - name: Build the app
-        if: ${{ !cancelled() }}
-        working-directory: app
-        run: swift build
-      - name: Test the app
-        if: ${{ !cancelled() }}
-        working-directory: app
-        run: swift test
