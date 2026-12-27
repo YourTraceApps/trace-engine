@@ -35,6 +35,14 @@ open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Large: talk to us first
 
+- **Connect over Tailscale, or something like it.** Computers find each other
+  on the same network today. With [Tailscale](https://tailscale.com),
+  [Headscale](https://github.com/juanfont/headscale) or plain WireGuard, a
+  laptop could keep using the computers at home from anywhere, with no Trace
+  server in between. `Discovery` in `internal/pool/discovery.go` is the place
+  to start: a second one could list the person's own devices on that network.
+  Connecting must still take the code on both screens, and the same
+  certificate checks.
 - **Pictures.** `/v1/images/generations`, with
   [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) as
   a hidden helper on the computer best suited to it.

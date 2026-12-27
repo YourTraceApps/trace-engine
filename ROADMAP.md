@@ -31,7 +31,8 @@ will shape the order.
 - **Storage.** Use the space on your other computers from your own. It comes
   later because losing someone's file is not acceptable.
 - **More apps with Connect Trace**, so work moves without you doing anything.
-- **Working away from home**, not only on the same network.
+- **Working away from home**, not only on the same network. Connecting over
+  Tailscale is a good way in, and [open to contributors](IDEAS.md).
 
 ## What it can't do
 
