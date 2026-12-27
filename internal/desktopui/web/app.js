@@ -544,7 +544,7 @@ function jobDetail(j) {
   const parts = [];
   if (j.state === "done") parts.push(j.pieces === 1 ? "Done" : `Done, all ${j.pieces}`);
   else if (j.state === "failed") parts.push(j.pieces === 1 ? "Didn't finish" : `${j.done} of ${j.pieces} finished, ${j.failed} didn't`);
-  else if (j.state === "stopped") parts.push(`Stopped after ${j.done} of ${j.pieces}`);
+  else if (j.state === "stopped") parts.push(j.pieces ? `Stopped after ${j.done} of ${j.pieces}` : "Stopped");
   else {
     parts.push(j.pieces <= 1 ? "Running" : `${j.done} of ${j.pieces}`);
     if (typeof j.seconds_left === "number") parts.push(j.seconds_left < 60 ? "under a minute left" : `about ${Math.round(j.seconds_left / 60)} min left`);
@@ -553,20 +553,44 @@ function jobDetail(j) {
   return esc(parts.join(" · "));
 }
 
+const STRETCHES = [["today", "Today"], ["week", "7 Days"], ["month", "30 Days"], ["all", "All Time"]];
+
+// Bars for the hours, days or months of the stretch.
+function activityBars(a) {
+  const n = (b) => (Number(b.answers) || 0) + (Number(b.jobs) || 0);
+  const bars = a.bars || [], most = Math.max(1, ...bars.map(n));
+  const when = (at) => { const d = new Date(at);
+    return a.range === "today" ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : bars.length > 1 && new Date(bars[1].at) - new Date(bars[0].at) > 26 * 864e5 ? d.toLocaleDateString([], { month: "short", year: "numeric" })
+      : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
+  if (!bars.length) return "";
+  return `<div class="bars">${bars.map((b) => `<i title="${esc(when(b.at))}: ${Number(b.answers) || 0} answers, ${Number(b.jobs) || 0} jobs" style="height:${n(b) ? Math.max(6, 100 * n(b) / most) : 0}%"></i>`).join("")}</div>
+    <div class="barends"><span>${esc(when(bars[0].at))}</span><span>${a.range === "today" ? "Now" : esc(when(bars[bars.length - 1].at))}</span></div>`;
+}
+
+const many = (n, one) => `${Number(n || 0).toLocaleString()} ${one}${Number(n) === 1 ? "" : "s"}`;
+
 function tabJobs() {
-  const jobs = S.jobs || [], answers = pool()?.activity || [];
-  const appOf = (j) => (S.apps || []).find((a) => a.id === j.owner)?.app_name;
-  const total = (a) => (a.where || []).reduce((n, w) => n + (Number(w.done) || 0), 0);
-  const nothing = !jobs.length && !answers.length ? `<div class="group"><div class="row muted">Nothing yet. Use a connected app as you normally would, and you'll see here which of your computers did the work.</div></div>` : "";
-  return nothing + (jobs.length ? `<div class="group-title">Shared jobs</div><div class="group">${jobs.map((j) => `<div class="row"><div class="grow"><div class="label">${esc(j.name)}</div>
-      ${appOf(j) ? `<div class="sub">${esc(appOf(j))}</div>` : ""}
+  const a = S.activity || {}, jobs = a.jobs || [], answers = a.answers || [], apps = a.apps || [];
+  const total = (x) => (x.where || []).reduce((n, w) => n + (Number(w.done) || 0), 0);
+  const day = (at) => new Date(at).toLocaleString([], a.range === "today" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const chosen = ui.activityApp || "", names = chosen && !apps.includes(chosen) ? [chosen, ...apps] : apps;
+  const top = `<div class="inline" style="margin-bottom:12px"><div class="segmented" style="flex:1">${STRETCHES.map(([k, t]) =>
+      `<button data-act="stretch" data-range="${k}" class="${(ui.stretch || "today") === k ? "on" : ""}">${t}</button>`).join("")}</div>
+    ${names.length > 1 || chosen ? `<select data-act="activityApp"><option value="">All apps</option>${names.map((n) => `<option value="${esc(n)}" ${n === chosen ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}</div>`;
+  const nothing = !jobs.length && !answers.length;
+  return top + (nothing ? `<div class="group"><div class="row muted">Nothing ${(ui.stretch || "today") === "today" ? "yet today" : "here yet"}. Use a connected app as you normally would, and you'll see here which of your computers did the work.</div></div>`
+    : `<div class="group"><div class="row"><div class="grow"><div class="label">${many(a.total, "answer")} · ${many(a.job_count, "job")}</div>${activityBars(a)}</div></div></div>`) +
+    (jobs.length ? `<div class="group-title">Shared jobs</div><div class="group">${jobs.slice(0, ui.allJobs ? 100 : 5).map((j) => `<div class="row"><div class="grow"><div class="label">${esc(j.name)}</div>
+      <div class="sub">${[esc(j.app || ""), esc(day(j.created_at))].filter(Boolean).join(" · ")}</div>
       ${(j.where || []).length ? jobPlaces(j) : j.state === "running" ? `<div class="progress"><div style="width:${Math.max(2, j.pieces ? 100 * (j.done + j.failed) / j.pieces : 0)}%"></div></div>` : ""}
-      <div class="sub">${jobDetail(j)}</div></div>${j.state === "running" ? `<button data-act="stopJob" data-id="${esc(j.id)}">Stop</button>` : ""}</div>`).join("")}</div>` : "") +
-    (answers.length ? `<div class="group-title">AI answers</div><div class="group">${answers.map((a) => `<div class="row"><div class="grow"><div class="label">${esc(a.app)}</div>
-      ${jobPlaces({ pieces: total(a), where: (a.where || []).map((w) => ({ id: w.name === "This computer" ? "" : w.name, name: w.name, done: w.done })) })}</div>
-      <span class="muted">${total(a)} ${total(a) === 1 ? "answer" : "answers"}</span></div>`).join("")}</div>
-      <p class="note">Since Trace Engine started. AI Models shows what was asked.</p>` : "") +
-    `<div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
+      <div class="sub">${jobDetail(j)}</div></div>${j.state === "running" ? `<button data-act="stopJob" data-id="${esc(j.id)}">Stop</button>` : ""}</div>`).join("")}</div>
+      ${jobs.length > 5 ? `<div class="inline" style="margin-top:10px"><button data-act="allJobs">${ui.allJobs ? "Show Fewer" : `Show ${jobs.length < a.job_count ? "the Last" : "All"} ${jobs.length}`}</button></div>` : ""}` : "") +
+    (answers.length ? `<div class="group-title">AI answers</div><div class="group">${answers.map((x) => `<div class="row"><div class="grow"><div class="label">${esc(x.app)}</div>
+      ${jobPlaces({ pieces: total(x), where: (x.where || []).map((w) => ({ id: w.name === "This computer" ? "" : w.name, name: w.name, done: w.done })) })}</div>
+      <span class="muted">${many(total(x), "answer")}</span></div>`).join("")}</div>` : "") +
+    `<div class="inline" style="margin-top:12px"><p class="note" style="flex:1;margin:0">Kept on ${esc(here())} until you clear it. What was asked isn't saved.</p>${nothing ? "" : `<button data-act="clearActivity">Clear History…</button>`}</div>
+    <div class="group-title">This computer</div><div class="group">${jobsSwitch("Run jobs for my other computers", "On once you connect a computer. Each job runs sealed off: it can't see files or the network.")}</div>`;
 }
 
 function tabComputers() {
@@ -848,6 +872,11 @@ async function refresh(force) {
   if (force || (json !== lastJSON && !typing)) { lastJSON = json; render(); }
 }
 
+async function showActivity() {
+  await call("showActivity", ui.stretch || "today", ui.activityApp || "");
+  await refresh(true);
+}
+
 function readInputs() {
   const q = document.getElementById("query"); if (q) ui.query = q.value;
   const l = document.getElementById("link"); if (l) ui.link = l.value;
@@ -892,6 +921,11 @@ const actions = {
   refuseConnect: () => act(() => call("rejectJoin"), () => call("closeWindow")),
   closeWindow: () => call("closeWindow"),
   allRequests() { ui.allRequests = !ui.allRequests; render(); },
+  async stretch(el) { ui.stretch = el.dataset.range; ui.allJobs = false; await showActivity(); },
+  allJobs() { ui.allJobs = !ui.allJobs; render(); },
+  clearActivity() {
+    if (confirm("Clear all activity? Every answer count and finished job is forgotten. This can't be undone.")) act(() => call("clearActivity"));
+  },
   clearRequests: () => act(() => call("clearRequests")),
   stopJob: (el) => act(() => call("stopJob", el.dataset.id)),
   resumeSharing: () => act(() => call("resumeSharing")),
@@ -1052,6 +1086,7 @@ document.addEventListener("change", (e) => {
   if (a === "login") act(() => call("setOpenAtLogin", e.target.checked));
   if (a === "everyone") { ui.everyone = e.target.checked; runSearch(); }
   if (a === "rule") act(() => call("setRules", { [e.target.dataset.key]: e.target.checked }));
+  if (a === "activityApp") { ui.activityApp = e.target.value; showActivity(); }
   if (a === "jobs") act(() => call("setJobs", e.target.checked));
   if (a === "findable") act(() => call("setFindable", e.target.checked));
   if (a === "appJobs") act(() => call("setAppJobs", e.target.dataset.id, e.target.checked));

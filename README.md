@@ -121,9 +121,10 @@ shrinker that comes with Trace Engine:
 trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
 ```
 
-**Settings › Activity** shows which computer did what.
+**Settings › Activity** shows which computer did what, today or as far back as
+you like.
 
-![Activity: a job of 2,400 photos shared between four computers, and AI answers by app](docs/images/activity.png)
+![Activity: a week of answers and jobs, a job of 2,400 photos shared between four computers](docs/images/activity.png)
 
 [More about jobs](docs/jobs.md)
 
@@ -133,6 +134,8 @@ trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
   web pages.
 - Your computers recognise each other by certificate and talk over an
   encrypted connection on your own network.
+- Activity keeps which app used which computer, when, and the names of jobs. It
+  stays on this computer until you clear it.
 - Prompts, answers and keys are never logged. The last 50 questions your apps
   asked show under AI Models, in memory only, until you clear them or Trace
   Engine closes.

@@ -48,6 +48,8 @@ type Bridge struct {
 	around      AroundView
 	aroundGen   int                // which browse may write around
 	aroundStop  context.CancelFunc // nil while not browsing
+	stretch     string             // what the Activity page looks at
+	stretchApp  string
 }
 
 // The web view runs bound functions on its UI thread, so anything that
@@ -89,6 +91,8 @@ type State struct {
 	Pool      *adminclient.PoolState `json:"pool"`
 	// Jobs is the jobs given to this computer, newest first.
 	Jobs []adminclient.Job `json:"jobs"`
+	// Activity is the history for the stretch and app the page chose.
+	Activity *adminclient.Activity `json:"activity"`
 	// Requests is what apps asked lately, newest first.
 	Requests []adminclient.Request `json:"requests"`
 	// Where is where each installed and recommended model would run, for
@@ -149,6 +153,15 @@ func (b *Bridge) State() State {
 	s.Jobs = []adminclient.Job{}
 	if j, err := b.Client.Jobs(c); err == nil && j != nil {
 		s.Jobs = j
+	}
+	b.mu.Lock()
+	stretch, app := b.stretch, b.stretchApp
+	b.mu.Unlock()
+	if stretch == "" {
+		stretch = "today"
+	}
+	if a, err := b.Client.Activity(c, stretch, app); err == nil {
+		s.Activity = &a
 	}
 	s.Requests = []adminclient.Request{}
 	if q, err := b.Client.Requests(c); err == nil && q != nil {
@@ -272,6 +285,21 @@ func (b *Bridge) Pool() (adminclient.PoolState, error) {
 // not_on_battery, max_memory_pct.
 func (b *Bridge) SetRules(ch adminclient.RulesChange) error {
 	return words(b.do(func(c context.Context) error { return b.Client.SetRules(c, ch) }))
+}
+
+// ShowActivity chooses the stretch of time and the app ("" for all) the
+// Activity page looks at.
+func (b *Bridge) ShowActivity(stretch, app string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.stretch, b.stretchApp = stretch, app
+}
+
+// ClearActivity forgets the history.
+func (b *Bridge) ClearActivity() error {
+	c, cancel := ctx()
+	defer cancel()
+	return b.Client.ClearActivity(c)
 }
 
 // ClearRequests forgets what apps asked lately.

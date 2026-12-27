@@ -156,15 +156,22 @@ MainActor.assumeIsolated {
     let group = PoolState(selfComputer: alone.selfComputer, members: [
         .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, hardware: "24 GB of memory · Apple M4 Pro", cores: 12, graphics: "Apple M4 Pro", gpuCores: 16, freeDiskGB: 1640)),
         .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 1, memoryGB: 32, sharing: true, cores: 16, graphics: "GeForce RTX 3060", graphicsGB: 12, freeDiskGB: 820)),
-    ], join: .init(), jobs: true, activity: answers)
-    let jobs = [Job(id: "1", owner: "g_Photo Library", name: "Holiday photos", state: "running", pieces: 1200, done: 812, secondsLeft: 48,
+    ], join: .init(), jobs: true)
+    let jobs = [Job(id: "1", app: "Photo Library", name: "Holiday photos", state: "running", pieces: 1200, done: 812, secondsLeft: 48,
                     computers: ["Mac mini", "Studio PC", "This Mac"],
                     places: [.init(id: "b", name: "Mac mini", running: 6, done: 318), .init(id: "c", name: "Studio PC", running: 8, done: 402),
                              .init(id: "", name: "MacBook Air", running: 4, done: 92)])]
     let near = Around(computers: [.init(id: "d", name: "Old MacBook Pro")], others: [.init(id: "192.0.2.4", name: "Kitchen iMac")])
-    let finished = [Job(id: "2", owner: "g_Study Notes", name: "Lecture scans", state: "done", pieces: 240, done: 240, computers: ["Mac mini", "Studio PC"],
+    let finished = [Job(id: "2", app: "Study Notes", name: "Lecture scans", state: "done", pieces: 240, done: 240, computers: ["Mac mini", "Studio PC"],
                         places: [.init(id: "b", name: "Mac mini", running: 0, done: 96), .init(id: "c", name: "Studio PC", running: 0, done: 144)])]
-    renderForm(activityPreview(jobs + finished, group, samples), "activity", size: NSSize(width: 580, height: 760))
+    let today = Calendar.current.startOfDay(for: now)
+    let week = [14, 22, 9, 31, 18, 6, 31].enumerated().map { i, n in
+        ActivityHistory.Bar(at: Calendar.current.date(byAdding: .day, value: i - 6, to: today)!, answers: n, jobs: [0, 1, 0, 0, 1, 0, 2][i]) }
+    func looked(_ jobs: [Job]) -> ActivityHistory {
+        .init(apps: ["Code Helper", "Photo Library", "Study Notes"], answers: answers, jobs: jobs, bars: week, total: 131, jobCount: jobs.count)
+    }
+    renderForm(activityPreview(looked(jobs + finished), group), "activity", size: NSSize(width: 580, height: 900))
+    renderForm(activityPreview(.init(apps: [], answers: [], jobs: [], bars: [], total: 0, jobCount: 0), group, .today), "activity-empty", size: NSSize(width: 580, height: 420))
     let tried = Job(id: "3", name: "Try It", state: "done", pieces: 60, done: 60, computers: [], places: [
         .init(id: "b", name: "Mac mini", running: 0, done: 24), .init(id: "c", name: "Studio PC", running: 0, done: 27), .init(id: "", name: "This Mac", running: 0, done: 9)])
     renderForm(TryView(model: "llama3.2:3b", problem: nil, answer: .init(model: "llama3.2:3b", reply: "The capital of Portugal is Lisbon.", by: "Mac mini"),
@@ -198,8 +205,8 @@ MainActor.assumeIsolated {
         .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, cores: 12, graphics: "Apple M4 Pro", gpuCores: 16, freeDiskGB: 1640)),
         .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 0, memoryGB: 64, sharing: true, cores: 16, graphics: "GeForce RTX 4070", graphicsGB: 12, freeDiskGB: 820)),
         .init(id: "e", name: "Home server", status: .init(away: false, busy: 1, memoryGB: 128, sharing: true, cores: 32, graphics: "Radeon RX 7900 XTX", graphicsGB: 24, freeDiskGB: 7300)),
-    ], join: .init(), jobs: true, activity: answers)
-    let big = [Job(id: "9", owner: "g_Photo Library", name: "2,400 holiday photos", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
+    ], join: .init(), jobs: true)
+    let big = [Job(id: "9", app: "Photo Library", name: "2,400 holiday photos", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
         .init(id: "e", name: "Home server", running: 0, done: 702), .init(id: "b", name: "Mac mini", running: 6, done: 318),
         .init(id: "c", name: "Studio PC", running: 8, done: 428), .init(id: "", name: "MacBook Air", running: 4, done: 64)])]
     var fleet = spread
@@ -211,7 +218,7 @@ MainActor.assumeIsolated {
     for dark in [false, true] {
         let end = dark ? "-dark" : ""
         product(computersPreview(home, near, jobs: big), "product-computers" + end, title: "Computers", size: NSSize(width: 580, height: 560), dark: dark)
-        product(activityPreview(big + finished, home, samples), "product-activity" + end, title: "Activity", size: NSSize(width: 580, height: 560), dark: dark)
+        product(activityPreview(looked(big + finished), home), "product-activity" + end, title: "Activity", size: NSSize(width: 580, height: 560), dark: dark)
         product(ModelsView(content: fleet, actions: actions), "product-models" + end, title: "AI Models", size: NSSize(width: 580, height: 560), dark: dark)
     }
     renderForm(computersPreview(alone, near), "computers-alone", size: NSSize(width: 580, height: 620))

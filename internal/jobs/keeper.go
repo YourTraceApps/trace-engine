@@ -162,6 +162,9 @@ type Keeper struct {
 	workers func() []Worker
 	ctx     context.Context
 	wake    chan struct{}
+	// Kept, when set before the first job, is told of each job as it begins
+	// and as it ends.
+	Kept func(View)
 
 	mu    sync.Mutex
 	jobs  []*job
@@ -223,7 +226,11 @@ func (k *Keeper) Create(s Spec) (string, error) {
 	j.ctx, j.cancel = context.WithCancel(k.ctx)
 	k.mu.Lock()
 	k.jobs = append(k.jobs, j)
+	v := j.view()
 	k.mu.Unlock()
+	if k.Kept != nil {
+		k.Kept(v)
+	}
 	return j.id, nil
 }
 
@@ -310,6 +317,7 @@ func (k *Keeper) Stop(id string, who Who) error {
 	if j.ended.IsZero() {
 		j.stop, j.closed, j.queue = true, true, nil
 		j.ended = time.Now().UTC()
+		k.tell(j)
 	}
 	j.cancel()
 	return nil
@@ -423,7 +431,23 @@ func (k *Keeper) settle(j *job) {
 	if j.closed && j.ended.IsZero() && j.counts[finished]+j.counts[failed] == len(j.pieces) {
 		j.ended = time.Now().UTC()
 		j.cancel()
+		k.tell(j)
 	}
+}
+
+// tell passes on a job that has just ended. The caller holds the lock.
+func (k *Keeper) tell(j *job) {
+	if k.Kept == nil {
+		return
+	}
+	k.tasks.Add(1)
+	go func() {
+		defer k.tasks.Done()
+		k.mu.Lock()
+		v := j.view()
+		k.mu.Unlock()
+		k.Kept(v)
+	}()
 }
 
 // pump hands queued pieces to computers with room, oldest job first.

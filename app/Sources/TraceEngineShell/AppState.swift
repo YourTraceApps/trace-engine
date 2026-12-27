@@ -22,6 +22,10 @@ final class AppState {
     private(set) var pool: PoolState?
     /// Jobs given to this Mac, newest first.
     private(set) var jobList: [Job] = []
+    /// What the Activity page shows, and the stretch and app it looks at.
+    private(set) var history: ActivityHistory?
+    var stretch: Stretch = .today { didSet { if stretch != oldValue { loadHistory() } } }
+    var historyApp: String? { didSet { if historyApp != oldValue { loadHistory() } } }
     /// What apps asked lately, newest first.
     private(set) var requests: [RecentRequest] = []
     var settingsTab: SettingsTab = .computers
@@ -160,6 +164,7 @@ final class AppState {
             self.pool = try? await client.pool()
             self.jobList = (try? await client.jobs()) ?? []
             self.requests = (try? await client.requests()) ?? []
+            await readHistory()
             gatewayUp = true
         } catch {
             gatewayUp = false
@@ -183,7 +188,21 @@ final class AppState {
     }
 
     /// Sample jobs, for the preview tool.
-    func sample(_ jobs: [Job], _ pool: PoolState, _ apps: [ConnectedApp]) { jobList = jobs; self.pool = pool; self.apps = apps }
+    func sample(_ jobs: [Job], _ pool: PoolState, _ apps: [ConnectedApp], _ history: ActivityHistory? = nil, _ stretch: Stretch = .week) {
+        self.history = history; if history != nil { self.stretch = stretch }
+        jobList = jobs; self.pool = pool; self.apps = apps }
+
+    private func readHistory() async {
+        let (s, a) = (stretch, historyApp)
+        guard let h = try? await client.activity(s, app: a), s == stretch, a == historyApp else { return }
+        history = h
+    }
+
+    private func loadHistory() { Task { await readHistory() } }
+
+    func clearHistory() {
+        Task { try? await client.clearActivity(); await refresh() }
+    }
 
     func clearRequests() {
         Task { try? await client.clearRequests(); await refresh() }

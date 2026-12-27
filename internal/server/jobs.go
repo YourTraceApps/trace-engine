@@ -75,6 +75,7 @@ func newJobHost(cfg Config, rt *router) *jobHost {
 		rt.log("jobs are off: the folder for them cannot be made", "err", err)
 		return nil
 	}
+	k.Kept = h.keepJob
 	h.keeper = k
 	h.sent.Dir, h.got.Dir = filepath.Join(dir, "programs"), filepath.Join(dir, "received")
 	return h

@@ -640,9 +640,6 @@ public struct PoolState: Decodable, Sendable, Equatable {
     public let phones: [Phone]
     public let phonePairing: PhonePairing
     public let lastAnswer: Answer?
-    /// Which computers answered each app since Trace Engine started, the
-    /// latest first.
-    public let activity: [AppActivity]
     public let fallback: Fallback?
     public let rules: Rules
     public let sharingNow: SharingNow
@@ -664,8 +661,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
                 lastAnswer: Answer? = nil, fallback: Fallback? = nil,
                 rules: Rules = Rules(), sharingNow: SharingNow = SharingNow(),
                 laptop: Bool = false, idleKnown: Bool = true, jobs: Bool = false, findable: Bool = true,
-                activity: [AppActivity] = [], reply: Data? = nil) {
-        self.activity = activity
+                reply: Data? = nil) {
         self.findable = findable
         self.selfComputer = selfComputer; self.members = members; self.join = join
         self.phones = phones; self.phonePairing = phonePairing
@@ -675,7 +671,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case selfComputer = "self", members, join, phones, fallback, rules, laptop, jobs, findable, activity,
+        case selfComputer = "self", members, join, phones, fallback, rules, laptop, jobs, findable,
              phonePairing = "phone_pairing",
              lastAnswer = "last_answer", sharingNow = "sharing_now", idleKnown = "idle_known"
     }
@@ -688,7 +684,6 @@ public struct PoolState: Decodable, Sendable, Equatable {
         phones = try c.decodeIfPresent([Phone].self, forKey: .phones) ?? []
         phonePairing = try c.decodeIfPresent(PhonePairing.self, forKey: .phonePairing) ?? PhonePairing()
         lastAnswer = try c.decodeIfPresent(Answer.self, forKey: .lastAnswer)
-        activity = try c.decodeIfPresent([AppActivity].self, forKey: .activity) ?? []
         fallback = try c.decodeIfPresent(Fallback.self, forKey: .fallback)
         rules = try c.decodeIfPresent(Rules.self, forKey: .rules) ?? Rules()
         sharingNow = try c.decodeIfPresent(SharingNow.self, forKey: .sharingNow) ?? SharingNow()

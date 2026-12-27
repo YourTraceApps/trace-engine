@@ -360,6 +360,7 @@ func (c *Client) ScreenPool(ctx context.Context) (PoolState, error) {
 type Job struct {
 	ID          string     `json:"id"`
 	Owner       string     `json:"owner,omitempty"` // the app that gave it
+	App         string     `json:"app,omitempty"`   // its name, in the history
 	Name        string     `json:"name"`
 	State       string     `json:"state"`
 	CreatedAt   time.Time  `json:"created_at"`
@@ -386,6 +387,45 @@ func (c *Client) Jobs(ctx context.Context) ([]Job, error) {
 	var out []Job
 	err := c.call(ctx, http.MethodGet, "/admin/v1/jobs", nil, &out)
 	return out, err
+}
+
+// Activity is the history for one stretch of time: "today", "week",
+// "month" or "all".
+type Activity struct {
+	Range   string        `json:"range"`
+	Apps    []string      `json:"apps"`
+	Answers []AppActivity `json:"answers"`
+	Jobs    []Job         `json:"jobs"`
+	Bars    []ActivityBar `json:"bars"`
+	// Total counts the answers and JobCount the jobs.
+	Total    int `json:"total"`
+	JobCount int `json:"job_count"`
+}
+
+// AppActivity is the answers an app got, by computer.
+type AppActivity struct {
+	App   string     `json:"app"`
+	At    time.Time  `json:"at"`
+	Where []JobPlace `json:"where"`
+}
+
+// ActivityBar is an hour, a day or a month.
+type ActivityBar struct {
+	At      time.Time `json:"at"`
+	Answers int       `json:"answers"`
+	Jobs    int       `json:"jobs"`
+}
+
+// Activity looks back over a stretch, for one app or ("") all of them.
+func (c *Client) Activity(ctx context.Context, stretch, app string) (Activity, error) {
+	var out Activity
+	err := c.call(ctx, http.MethodGet, "/admin/activity?"+url.Values{"range": {stretch}, "app": {app}}.Encode(), nil, &out)
+	return out, err
+}
+
+// ClearActivity forgets the history.
+func (c *Client) ClearActivity(ctx context.Context) error {
+	return c.call(ctx, http.MethodDelete, "/admin/activity", nil, nil)
 }
 
 // Request is a question an app asked lately. Hidden is set for a phone's,

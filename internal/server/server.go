@@ -138,6 +138,11 @@ func New(cfg Config) http.Handler {
 			extension.Setup(cfg)
 		}
 		rt = newRouter(cfg)
+		rt.active.keep = func(app, by string, at time.Time) {
+			if err := cfg.Store.AddAnswer(app, by, at); err != nil {
+				rt.log("an answer could not be added to the history", "err", err)
+			}
+		}
 		if cfg.Combine != nil && cfg.Combine.Runner != nil && cfg.Background != nil {
 			rt.cmb = newCombiner(cfg, cfg.Pool, cfg.Combine.Runner)
 			rt.cmb.rt = rt

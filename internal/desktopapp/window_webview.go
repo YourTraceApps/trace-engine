@@ -88,6 +88,8 @@ func runWindow(dir, view, tab string) {
 		"te_setRules":          b.SetRules,
 		"te_setJobs":           b.SetJobs,
 		"te_clearRequests":     b.ClearRequests,
+		"te_showActivity":      b.ShowActivity,
+		"te_clearActivity":     b.ClearActivity,
 		"te_setAppJobs":        b.SetAppJobs,
 		"te_pauseSharing":      b.PauseSharing,
 		"te_resumeSharing":     b.ResumeSharing,

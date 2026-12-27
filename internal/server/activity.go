@@ -14,24 +14,25 @@ import (
 	"aigate/internal/pool"
 )
 
-// maxActive is how many apps the activity list keeps, maxRecent how many
-// questions, and maxQuestion how much of each.
+// maxRecent is how many questions are held, and maxQuestion how much of
+// each.
 const (
-	maxActive   = 50
 	maxRecent   = 50
 	maxQuestion = 2000
 )
 
-// activity is what apps asked this computer since Trace Engine started, and
-// which computers answered. It is only ever in memory: closing Trace Engine
-// forgets it, and the owner can clear the questions sooner.
+// activity is what apps asked this computer lately. The questions are only
+// ever in memory: closing Trace Engine forgets them, and the owner can clear
+// them sooner. That an answer was given, and by which computer, is kept.
 type activity struct {
 	mu     sync.Mutex
-	apps   []appActivity
 	recent []recentRequest
 	next   int
+	// keep saves that an answer was given, without the question.
+	keep func(app, by string, at time.Time)
 }
 
+// appActivity is the answers an app got, by computer.
 type appActivity struct {
 	App   string        `json:"app"`
 	At    time.Time     `json:"at"`
@@ -134,26 +135,12 @@ func (a *activity) add(ctx context.Context, by string) {
 	} else {
 		return
 	}
+	if a.keep != nil {
+		a.keep(req.App, by, now)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.remember(req)
-	i := slices.IndexFunc(a.apps, func(x appActivity) bool { return x.App == req.App })
-	if i < 0 {
-		if len(a.apps) == maxActive {
-			a.apps = a.apps[:maxActive-1] // newest first: the oldest goes
-		}
-		a.apps = append(a.apps, appActivity{App: req.App})
-		i = len(a.apps) - 1
-	}
-	x := a.apps[i]
-	x.At = now
-	x.Where = slices.Clone(x.Where)
-	if j := slices.IndexFunc(x.Where, func(p answerPlace) bool { return p.Name == by }); j >= 0 {
-		x.Where[j].Done++
-	} else {
-		x.Where = append(x.Where, answerPlace{Name: by, Done: 1})
-	}
-	a.apps = slices.Insert(slices.Delete(a.apps, i, i+1), 0, x)
 }
 
 // remember puts a question at the top of the recent ones.
@@ -181,16 +168,9 @@ func (a *activity) requests() []recentRequest {
 	return append([]recentRequest{}, a.recent...)
 }
 
-// forget drops the recent questions and keeps the counts.
+// forget drops the recent questions.
 func (a *activity) forget() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.recent = nil
-}
-
-// list is every app that asked, the latest first.
-func (a *activity) list() []appActivity {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]appActivity{}, a.apps...)
 }

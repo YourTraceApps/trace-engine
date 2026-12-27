@@ -115,6 +115,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("prepare state file: %w", err)
 	}
+	if _, err := db.Exec(activitySchema); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("prepare state file: %w", err)
+	}
 	for _, t := range extra {
 		if _, err := db.Exec(t.Schema); err != nil {
 			db.Close()

@@ -88,7 +88,45 @@ public struct Together: Equatable, Sendable {
     }
 }
 
-/// An app's questions since Trace Engine started, and who answered them.
+/// How far back the Activity page looks.
+public enum Stretch: String, Sendable, CaseIterable, Identifiable {
+    case today, week, month, all
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .today: "Today"
+        case .week: "7 Days"
+        case .month: "30 Days"
+        case .all: "All Time"
+        }
+    }
+}
+
+/// The history for one stretch of time.
+public struct ActivityHistory: Decodable, Sendable, Equatable {
+    /// An hour, a day or a month.
+    public struct Bar: Decodable, Sendable, Equatable, Identifiable {
+        public let at: Date
+        public let answers: Int
+        public let jobs: Int
+        public var id: Date { at }
+        public init(at: Date, answers: Int, jobs: Int = 0) { self.at = at; self.answers = answers; self.jobs = jobs }
+    }
+    /// Every app with something in this stretch.
+    public let apps: [String]
+    public let answers: [AppActivity]
+    public let jobs: [Job]
+    public let bars: [Bar]
+    public let total: Int
+    public let jobCount: Int
+
+    public init(apps: [String], answers: [AppActivity], jobs: [Job], bars: [Bar], total: Int, jobCount: Int) {
+        self.apps = apps; self.answers = answers; self.jobs = jobs; self.bars = bars; self.total = total; self.jobCount = jobCount
+    }
+    enum CodingKeys: String, CodingKey { case apps, answers, jobs, bars, total, jobCount = "job_count" }
+}
+
+/// An app's answers in that time, and who gave them.
 public struct AppActivity: Decodable, Sendable, Equatable, Identifiable {
     public struct Place: Decodable, Sendable, Equatable {
         public let name: String
@@ -146,6 +184,8 @@ public struct Job: Decodable, Sendable, Equatable, Identifiable {
     public let id: String
     /// The app that gave it, by its grant; nil for this computer's own person.
     public let owner: String?
+    /// That app's name, in the history.
+    public let app: String?
     public let name: String
     /// "running", "done", "failed" or "stopped".
     public let state: String
@@ -173,6 +213,7 @@ public struct Job: Decodable, Sendable, Equatable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         owner = try c.decodeIfPresent(String.self, forKey: .owner)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
         name = try c.decode(String.self, forKey: .name)
         state = try c.decode(String.self, forKey: .state)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -184,15 +225,15 @@ public struct Job: Decodable, Sendable, Equatable, Identifiable {
         places = try c.decodeIfPresent([Place].self, forKey: .places) ?? []
     }
 
-    public init(id: String, owner: String? = nil, name: String, state: String, createdAt: Date = Date(), pieces: Int, done: Int, failed: Int = 0,
+    public init(id: String, owner: String? = nil, app: String? = nil, name: String, state: String, createdAt: Date = Date(), pieces: Int, done: Int, failed: Int = 0,
                 secondsLeft: Int? = nil, computers: [String]? = nil, places: [Place] = []) {
-        self.places = places; self.owner = owner
+        self.places = places; self.owner = owner; self.app = app
         self.id = id; self.name = name; self.state = state; self.createdAt = createdAt; self.pieces = pieces
         self.done = done; self.failed = failed; self.secondsLeft = secondsLeft; self.computers = computers
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, owner, name, state, pieces, done, failed, computers, places = "where", createdAt = "created_at", secondsLeft = "seconds_left"
+        case id, owner, app, name, state, pieces, done, failed, computers, places = "where", createdAt = "created_at", secondsLeft = "seconds_left"
     }
 
     public var running: Bool { state == "running" }
@@ -209,7 +250,7 @@ public struct Job: Decodable, Sendable, Equatable, Identifiable {
         switch state {
         case "done": parts.append(pieces == 1 ? "Done" : "Done, all \(pieces)")
         case "failed": parts.append(pieces == 1 ? "Didn't finish" : "\(done) of \(pieces) finished, \(failed) didn't")
-        case "stopped": parts.append("Stopped after \(done) of \(pieces)")
+        case "stopped": parts.append(pieces == 0 ? "Stopped" : "Stopped after \(done) of \(pieces)")
         default:
             parts.append(pieces <= 1 ? "Running" : "\(done) of \(pieces)")
             if let s = secondsLeft { parts.append(s < 60 ? "under a minute left" : "about \((s + 30) / 60) min left") }
@@ -229,6 +270,16 @@ extension AdminClient {
     public func setFindable(_ on: Bool) async throws {
         _ = try await poolCall("PUT", "/admin/pool/findable", body: ["on": on])
     }
+
+    /// The history for a stretch, for one app or (nil) all of them.
+    public func activity(_ stretch: Stretch, app: String?) async throws -> ActivityHistory {
+        var u = URLComponents()
+        u.queryItems = [.init(name: "range", value: stretch.rawValue), .init(name: "app", value: app ?? "")]
+        let query = (u.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        return try gatewayDecoder().decode(ActivityHistory.self, from: await call("GET", "/admin/activity?" + query))
+    }
+
+    public func clearActivity() async throws { _ = try await call("DELETE", "/admin/activity") }
 
     /// The jobs given to this computer, newest first.
     public func jobs() async throws -> [Job] {

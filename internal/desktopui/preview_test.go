@@ -28,11 +28,12 @@ const MOCK = {gateway_up:true, os:"%OS%", version:"0.1.0", open_at_login:true, s
   {name:"bigger/qwen4-35b-a3b",title:"Qwen4 35B-A3B",size_bytes:36.8e9,words_per_second:19,license:"apache-2.0",installed:true},
   {name:"bigger/mistral-5-nano-95b",title:"Mistral 5 Nano 95B",size_bytes:33.1e9,words_per_second:5,license:"other",license_url:"https://example.com",installed:false}]},
  download:{active:true,model:"gemma4:12b",percent:42,status:"Downloading"},
+ activity:{range:"week",total:92,job_count:4,apps:["Notes helper","Photo <b>app</b>"],bars:[{at:"2026-12-21T00:00:00Z",answers:4,jobs:0},{at:"2026-12-22T00:00:00Z",answers:12,jobs:1},{at:"2026-12-23T00:00:00Z",answers:0,jobs:0},{at:"2026-12-24T00:00:00Z",answers:9,jobs:0},{at:"2026-12-25T00:00:00Z",answers:22,jobs:1},{at:"2026-12-26T00:00:00Z",answers:15,jobs:0},{at:"2026-12-27T00:00:00Z",answers:30,jobs:2}],answers:[{app:"Notes helper",at:now,where:[{name:"Laptop <b>of Sam</b>",done:61},{name:"This computer",done:31}]}],jobs:[{id:"j1",app:"Photo <b>app</b>",name:"Holiday <b>photos</b>",state:"done",created_at:now,pieces:240,done:240,failed:0,where:[{id:"n1",name:"Laptop <b>of Sam</b>",done:180},{id:"",name:"PC",done:60}]}]},
  requests:[{id:3,app:"Notes helper",at:now,model:"gemma4:12b",question:"Summarise <b>chapter 4</b> in five points",by:"Laptop <b>of Sam</b>",times:1},{id:2,app:"Trace Chat · Sam",at:now,model:"default",question:"",by:"This computer",times:2,hidden:true}],
  jobs:[{id:"j1",owner:"g_1",name:"thumbs",state:"running",pieces:120,done:42,failed:0,seconds_left:170,computers:["Studio PC","Laptop"]},{id:"j2",name:"resize",state:"done",pieces:30,done:30,failed:0,computers:["Studio PC"]}],
  pool:{findable:true,jobs:true,self:{id:"s",name:"Studio PC",memory_gb:32,cores:16,graphics:"NVIDIA GeForce RTX 3060",graphics_gb:12,free_disk_gb:820},members:[{id:"m1",name:"Laptop <b>of Sam</b>",addr:"",added_at:now,status:{away:false,busy:1,models:["qwen3.8:27b"],memory_gb:16,cores:8,graphics:"Apple M2",gpu_cores:8,free_disk_gb:410,gpu:true,sharing:false,why:"in_use",fetching:{model:"gemma4:12b",percent:40}}}],
   rules:{share:true,only_idle:true,not_on_battery:true,max_memory_pct:75,paused_until:null}, sharing_now:{ok:false,why:"in_use"}, laptop:true, idle_known:true,
-  last_answer:{by:"Laptop <b>of Sam</b>",at:now}, activity:[{app:"Notes helper",at:now,where:[{name:"Laptop <b>of Sam</b>",done:21},{name:"This computer",done:9}]}], fallback:{asked:"qwen3.8:27b",using:"gemma4:12b"},
+  last_answer:{by:"Laptop <b>of Sam</b>",at:now}, fallback:{asked:"qwen3.8:27b",using:"gemma4:12b"},
   join:{open:location.pathname.includes("connect"),asked:true,code:"W3P-HKT",from_name:"MacBook Air",joined:false,confirmed:false,until:null},
   phones:[{id:"p1",name:"Sam's <i>iPhone</i>",added_by:"Studio PC",added_at:now}],
   phone_pairing:{open:false,url:"",until:null,phone_name:"",code:"",allowed:false,phone_id:""}},
@@ -41,7 +42,7 @@ const MOCK = {gateway_up:true, os:"%OS%", version:"0.1.0", open_at_login:true, s
 const ok = (v) => () => Promise.resolve(v);
 Object.assign(window, {te_state: ok(MOCK), te_search: ok([{title:"Qwen3-Coder-30B-A3B-Instruct",publisher:"unsloth",params_b:30.5,approx_gb:18.3,downloads:463988,fits:true,trusted:true,pull_name:"hf.co/x"}]),
  te_try: ok({model:"qwen3.8:27b", reply:"Lisbon is the capital of Portugal."}), te_linkName: ok("x"), te_closeWindow: ok(), te_open: ok(), te_openWindow: ok(),
- te_around: ok({looked:true,computers:[{id:"n1",name:"Kitchen PC"}],others:[{id:"192.0.2.4",name:"Old MacBook"}]}), te_setFindable: ok(), te_stopJob: ok(), te_setJobs: ok(), te_clearRequests: ok(), te_hello: ok(1), te_cancelHello: ok(), te_startAround: ok(), te_stopAround: ok(), te_approvePool: ok(1), te_cancelApprove: ok(), te_removeComputer: ok(),
+ te_around: ok({looked:true,computers:[{id:"n1",name:"Kitchen PC"}],others:[{id:"192.0.2.4",name:"Old MacBook"}]}), te_setFindable: ok(), te_stopJob: ok(), te_setJobs: ok(), te_clearRequests: ok(), te_showActivity: ok(), te_clearActivity: ok(), te_hello: ok(1), te_cancelHello: ok(), te_startAround: ok(), te_stopAround: ok(), te_approvePool: ok(1), te_cancelApprove: ok(), te_removeComputer: ok(),
  te_openPhonePairing: ok(), te_closePhonePairing: ok(), te_allowPhone: ok(), te_rejectPhone: ok(), te_removePhone: ok(), te_phoneQR: ok(""),
  te_openJoin: ok(), te_closeJoin: ok(), te_confirmJoin: ok(), te_rejectJoin: ok(), te_setRules: ok(), te_pauseSharing: ok(), te_resumeSharing: ok(),
  te_checkBigger: ok(), te_cancelBigger: ok(), te_downloadBigger: ok(), te_deleteBigger: ok()});
