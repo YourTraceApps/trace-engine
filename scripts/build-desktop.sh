@@ -28,7 +28,7 @@ docker run --rm -v "$(pwd)":/src -v "$MOD":/go/pkg/mod $IMAGE sh -c "
   CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ \
     CGO_CXXFLAGS=-I/src/packaging/desktop-build/shim \
     go build -trimpath -ldflags '-H=windowsgui -extldflags=-static' -o $W/TraceEngine.exe ./cmd/traceengine"
-cp packaging/windows/README.txt "$W/"
+cp packaging/windows/README.txt LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt "$W/"
 # llama.cpp's Vulkan release in llama/ beside TraceEngine.exe: the server
 # and RPC worker, with the libraries they load (every ggml backend, as the
 # CPU one is picked at run time, but not the other tools' libraries).
@@ -59,7 +59,7 @@ for arch in arm64 amd64; do
 	  GOCACHE=/tmp/webkit41 PKG_CONFIG_PATH=/opt/webkit41 go build -trimpath -o $L/traceengine-webkit41 ./cmd/traceengine
 	  readelf -d $L/traceengine-webkit40 | grep -q libwebkit2gtk-4.0 && readelf -d $L/traceengine-webkit41 | grep -q libwebkit2gtk-4.1 || {
 	    echo 'build-desktop: a Linux build uses the wrong WebKitGTK' >&2; exit 1; }"
-	cp packaging/linux/install.sh packaging/linux/trace-engine.desktop "$L/"
+	cp packaging/linux/install.sh packaging/linux/trace-engine.desktop LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt "$L/"
 	# llama.cpp built from the pinned tag (its commit checked) with RPC and
 	# Vulkan, linked statically and for any CPU of the type, into llama/.
 	# Built once per tag and chip type, then reused from build/.

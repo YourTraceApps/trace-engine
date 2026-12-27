@@ -45,6 +45,7 @@ while [ -n "$todo" ]; do
 	done
 done
 cp "$LSRC/LICENSE" "$APP/Contents/Resources/llama.cpp-LICENSE"
+for f in LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt; do cp "$ROOT/$f" "$APP/Contents/Resources/"; done
 rm -rf "$LX"
 xattr -cr "$H"
 

@@ -2,9 +2,9 @@
 
 Trace Engine is licensed under the Apache License 2.0 (see `LICENSE`). It
 is built from, ships with, or downloads the third-party software below.
-Each keeps its own licence; the full texts are in each project's source,
-and the Go modules' texts are also in the module cache after `go mod
-download` (`go env GOMODCACHE`).
+Each keeps its own licence. `THIRD_PARTY_LICENSES.txt` has the full texts of
+everything inside the programs, and comes with every download
+(`scripts/licences.sh` writes it).
 
 ## Go modules linked into the programs
 

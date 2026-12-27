@@ -13,7 +13,7 @@ for arch in amd64 arm64; do
 	D=$OUT/trace-engine-server-linux-$arch
 	rm -rf "$D" && mkdir -p "$D"
 	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags '-s -w' -o "$D/trace-engine" ./cmd/gatewayd
-	cp packaging/server/install.sh LICENSE NOTICE THIRD_PARTY_NOTICES.md "$D/"
+	cp packaging/server/install.sh LICENSE NOTICE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt "$D/"
 	COPYFILE_DISABLE=1 tar $PLAIN -C $OUT -czf "$OUT/trace-engine-server-$VERSION-linux-$arch.tar.gz" "trace-engine-server-linux-$arch"
 done
 ls -lh $OUT/*.tar.gz
