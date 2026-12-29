@@ -194,7 +194,8 @@ final class ModelsController {
             let models = s.models.filter { !here.contains($0) }.sorted()
             return models.isEmpty ? nil : .init(id: m.id, computer: m.name, models: models, waiting: s.waitingText)
         }
-        content.elsewhereInUse = chosen.flatMap { c in content.elsewhere.contains { $0.models.contains(c) } ? c : nil }
+        // Also while its computer is asleep: it is still the one chosen.
+        content.elsewhereInUse = chosen.flatMap { c in here.contains(c) || c.hasPrefix("cloud/") || c.hasPrefix("bigger/") ? nil : c }
         content.bigger = (try? await client.bigger()) ?? BiggerModels()
         followBigger()
         let names = content.installed.map(\.name) + content.recommended.map(\.name)

@@ -257,7 +257,7 @@ final class AppState {
             return "\(acct?.name ?? "Online") · \(parts.last ?? "") (online)"
         }
         if let chosen = status?.chosenModel, chosen.hasPrefix("bigger/") { return String(chosen.dropFirst(7)) }
-        return models.first(where: \.isDefault)?.name ?? status?.chosenModel ?? "None yet"
+        return status?.chosenModel ?? models.first(where: \.isDefault)?.name ?? "None yet"
     }
 
     func decideCloud(_ question: CloudQuestion, send: Bool) {
