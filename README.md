@@ -84,9 +84,8 @@ or a Linux computer, a server with no screen included, and a Linux one can add
 the app for you. An app starts fresh there, so sign in to it once.
 
 On a Mac that runs apps for the others, turn on **Let my other computers use
-this Mac's apps** there first. Your other computers can then open any app on it and
-use it as you would, so connect only computers you own.
-[What that allows](SECURITY.md#sharing-apps-and-files)
+this Mac's apps** there first. Your other computers can then open any app on it,
+a terminal included, and use it as you would, so connect only computers you own.
 
 ![Apps: Blender and Xcode on a Mac mini, Firefox, LibreOffice and Obsidian on a home server, all opened from this Mac](docs/images/apps.png)
 
@@ -180,8 +179,7 @@ you like.
 
 It controls the apps that connect through it. The model runtime underneath,
 [Ollama](https://ollama.com), has its own local port that other programs on
-your computer can use. [SECURITY.md](SECURITY.md) sets out what is and isn't
-protected, and how to report a problem privately.
+your computer can use. Found a security problem? [Report it privately](https://github.com/YourTraceApps/trace-engine/security/advisories/new).
 
 ## Contributing
 
