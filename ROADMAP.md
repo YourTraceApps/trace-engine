@@ -15,12 +15,16 @@ will shape the order.
 - Share jobs with many files between them.
 - Run AI models on any of them, or one large model across up to four.
 - Let apps use all of it through the Connect Trace button.
+- Choose which computer each app runs on, and use it from yours. Apps run on a
+  Mac or Linux computer.
+- Keep files in a folder on another computer.
 
 ## Working on next
 
-1. **Apps on another computer.** Choose an app that is installed on your Mac
-   mini and use it from your laptop, while the Mac mini does the work. The
-   first version will build on the screen sharing macOS already has.
+1. **Apps that do more than show a window.** Dictation, for one, has to hear
+   you and type into the app you are in. [Support for specific
+   apps](IDEAS.md#support-for-a-specific-app) has started, with Handy as the
+   first, and is open to contributors.
 2. **Services on a Linux server.** Start something like a media server or a
    database on it, and open it from your laptop as if it were there.
 3. **More apps that share their big jobs**, starting with ones that work
@@ -28,8 +32,8 @@ will shape the order.
 
 ## After that
 
-- **Storage.** Use the space on your other computers from your own. It comes
-  later because losing someone's file is not acceptable.
+- **More from storage.** Copies on more than one computer, so losing one
+  loses nothing.
 - **More apps with Connect Trace**, so work moves without you doing anything.
 - **Working away from home**, not only on the same network. Connecting over
   Tailscale is a good way in, and [open to contributors](IDEAS.md).

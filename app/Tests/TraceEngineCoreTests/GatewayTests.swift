@@ -39,9 +39,25 @@ import Testing
     #expect(folder.runFile() == nil)
     #expect(folder.gatewayRunning() == false)
 
-    try Data(#"{"port":47631,"pid":\#(getpid()),"version":"0.1.0"}"#.utf8).write(to: dir.appendingPathComponent("gateway.json"))
+    // Something that answers, as a running gateway does.
+    let s = socket(AF_INET, SOCK_STREAM, 0)
+    var at = sockaddr_in()
+    at.sin_family = sa_family_t(AF_INET)
+    at.sin_addr.s_addr = inet_addr("127.0.0.1")
+    var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    withUnsafeMutablePointer(to: &at) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { a in
+            _ = bind(s, a, size)
+            _ = listen(s, 1)
+            _ = getsockname(s, a, &size)
+        }
+    }
+    defer { close(s) }
+    let port = Int(UInt16(bigEndian: at.sin_port))
+
+    try Data(#"{"port":\#(port),"pid":\#(getpid()),"version":"0.1.0"}"#.utf8).write(to: dir.appendingPathComponent("gateway.json"))
     try Data("s3cret\n".utf8).write(to: dir.appendingPathComponent("admin.secret"))
-    #expect(folder.runFile()?.port == 47631)
+    #expect(folder.runFile()?.port == port)
     #expect(folder.adminSecret() == "s3cret")
     #expect(folder.gatewayRunning())
 }

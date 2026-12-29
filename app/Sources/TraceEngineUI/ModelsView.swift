@@ -105,6 +105,8 @@ public struct ModelsActions {
     public var openKeyPage: (URL) -> Void = { _ in }
     /// Makes apps use a model on another computer.
     public var useElsewhere: (String) -> Void = { _ in }
+    /// Opens Try It. Nil where there is no place for it, as in setup.
+    public var tryIt: (() -> Void)?
 
     public init(makeDefault: @escaping (InstalledModel) -> Void, remove: @escaping (InstalledModel) -> Void,
                 download: @escaping (String) -> Void, chooseFile: @escaping () -> Void, cancel: @escaping () -> Void,
@@ -166,6 +168,16 @@ public struct ModelsView: View {
             inUseCard
             jobSection
             if let engine { Section { engine } }
+            if let tryIt = actions.tryIt {
+                Section {
+                    LabeledContent {
+                        Button("Try It…", action: tryIt).controlSize(.small)
+                    } label: {
+                        Text("Try it")
+                        Text("Ask the AI a question, or give your computers a quick job.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
 
             if !content.installed.isEmpty {
                 Section {
@@ -480,6 +492,7 @@ public struct ModelsView: View {
                             if c.name == content.suitsThisMac { tag("Suits this Mac", .green) }
                         }
                         Text("\(c.tier) · \(c.note)").font(.caption).foregroundStyle(.secondary)
+                        if !fits { Text("Needs \(c.minMemoryGB) GB of memory. This Mac has \(content.memoryGB) GB.").font(.caption).foregroundStyle(.secondary) }
                         whereLine(c.name)
                     }
                     Spacer()
@@ -497,6 +510,7 @@ public struct ModelsView: View {
         } header: {
             Text("Add a model to this Mac")
         } footer: {
+            if busy { Text("One download at a time. The others are ready when it finishes.").font(.caption).foregroundStyle(.secondary) }
             if showAdvanced {
                 Text("Searching sends only your search words.").font(.caption).foregroundStyle(.secondary)
             }

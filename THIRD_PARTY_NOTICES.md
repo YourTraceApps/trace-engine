@@ -16,6 +16,7 @@ everything inside the programs, and comes with every download
 | github.com/godbus/dbus/v5 | v5.1.0 | BSD-2-Clause |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause |
 | github.com/grandcat/zeroconf | v1.0.0 | MIT |
+| github.com/jezek/xgb | v1.3.1 | BSD-3-Clause |
 | github.com/klauspost/compress | v1.20.5 | BSD-3-Clause, with parts under Apache-2.0 and MIT |
 | github.com/mattn/go-isatty | v0.0.24 | MIT |
 | github.com/miekg/dns | v1.1.74 | BSD-3-Clause |

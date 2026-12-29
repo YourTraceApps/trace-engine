@@ -147,6 +147,7 @@ type PoolStatus struct {
 	Cores    int      `json:"cores"`
 	GPU      bool     `json:"gpu"`
 	Hardware string   `json:"hardware"`
+	System   string   `json:"system"` // such as linux/amd64
 	// Sharing and Why: whether the computer's own rules let it take work
 	// now, and the reason code when not.
 	Sharing bool   `json:"sharing"`
@@ -456,6 +457,52 @@ func (c *Client) StopJob(ctx context.Context, id string) error {
 // SetJobs says whether this computer runs jobs for the others.
 func (c *Client) SetJobs(ctx context.Context, on bool) error {
 	return c.call(ctx, http.MethodPut, "/admin/pool/jobs", map[string]bool{"on": on}, nil)
+}
+
+// Windows reports whether the person's other computers may use this one's
+// apps.
+func (c *Client) Windows(ctx context.Context) (bool, error) {
+	var out struct {
+		On bool `json:"on"`
+	}
+	err := c.call(ctx, http.MethodGet, "/admin/pool/windows", nil, &out)
+	return out.On, err
+}
+
+// SetWindows says whether the person's other computers may use this one's
+// apps.
+func (c *Client) SetWindows(ctx context.Context, on bool) error {
+	return c.call(ctx, http.MethodPut, "/admin/pool/windows", map[string]bool{"on": on}, nil)
+}
+
+// SetStorage says whether the person's other computers may keep files on
+// this one, in folder, or the usual one if it is "".
+func (c *Client) SetStorage(ctx context.Context, on bool, folder string) error {
+	return c.call(ctx, http.MethodPut, "/admin/pool/storage", map[string]any{"on": on, "folder": folder}, nil)
+}
+
+// Storage is where this computer keeps files for the others.
+type Storage struct {
+	On     bool    `json:"on"`
+	Folder string  `json:"folder"`
+	FreeGB float64 `json:"free_gb"`
+}
+
+func (c *Client) Storage(ctx context.Context) (Storage, error) {
+	var v Storage
+	return v, c.call(ctx, http.MethodGet, "/admin/pool/storage", nil, &v)
+}
+
+// Drive is another computer's folder, as this one opens it.
+type Drive struct {
+	URL      string `json:"url"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+func (c *Client) Drive(ctx context.Context, id string) (Drive, error) {
+	var v Drive
+	return v, c.call(ctx, http.MethodGet, "/admin/pool/members/"+url.PathEscape(id)+"/storage", nil, &v)
 }
 
 // SetAppJobs says whether a connected app may run jobs.

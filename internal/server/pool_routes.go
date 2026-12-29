@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,6 +54,8 @@ type poolStatusView struct {
 	GPUCores   int    `json:"gpu_cores"`
 	// FreeDiskGB is the free space on the disk that holds its models.
 	FreeDiskGB float64 `json:"free_disk_gb"`
+	// System is its kind, such as linux/amd64.
+	System string `json:"system"`
 	// Hardware is what the computer brings, as hardwareLine says it.
 	Hardware string `json:"hardware"`
 	// Sharing and Why are the member's verdict under its own rules: why is
@@ -74,6 +77,9 @@ func statusView(ms pool.MemberStatus) *poolStatusView {
 		Hardware: hardwareLine(ms.Status.MemoryGB, ms.Status.Graphics, ms.Status.GraphicsGB)}
 	if plainCard(ms.Status.Graphics) {
 		v.Graphics, v.GraphicsGB = ms.Status.Graphics, max(0, min(ms.Status.GraphicsGB, 4096))
+	}
+	if f := strings.SplitN(ms.Status.System, "/", 3); len(f) >= 2 && len(ms.Status.System) < 64 {
+		v.System = f[0] + "/" + f[1]
 	}
 	v.GPUCores = max(0, min(ms.Status.GPUCores, 4096))
 	v.FreeDiskGB = math.Max(0, math.Min(ms.Status.FreeDiskGB, 1e6))
@@ -316,6 +322,8 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		}
 		change(w, body, nil)
 	})
+	newWindowHost(cfg).routes(mux)
+	cfg.storage.routes(mux)
 	historyRoutes(cfg, rt, mux)
 	// What apps asked lately, for the owner's own window.
 	mux.HandleFunc("GET /admin/requests", func(w http.ResponseWriter, r *http.Request) {

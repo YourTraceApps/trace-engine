@@ -134,8 +134,10 @@ final class ModelsController {
 
     /// The Models view, for embedding in setup and Settings. It is the same
     /// view as the window's, so the two cannot drift apart.
-    func embeddedView(engine: AnyView? = nil) -> some View {
-        ModelsRoot(controller: self, actions: makeActions(), engine: engine)
+    func embeddedView(engine: AnyView? = nil, tryIt: (() -> Void)? = nil) -> some View {
+        var actions = makeActions()
+        actions.tryIt = tryIt
+        return ModelsRoot(controller: self, actions: actions, engine: engine)
     }
 
     func show() {

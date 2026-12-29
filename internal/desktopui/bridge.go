@@ -23,6 +23,7 @@ import (
 	"aigate/internal/adminclient"
 	"aigate/internal/brand"
 	"aigate/internal/desktop"
+	"aigate/internal/farapps"
 
 	"rsc.io/qr"
 )
@@ -39,7 +40,11 @@ type Bridge struct {
 	// one ("" for none).
 	OpenWindow func(view, tab string)
 
+	// Start runs this program again with other arguments, for a window.
+	Start func(args ...string) error
+
 	mu          sync.Mutex
+	farApps     *farapps.Apps
 	sys         *adminclient.System
 	approve     ApproveState
 	cancel      context.CancelFunc

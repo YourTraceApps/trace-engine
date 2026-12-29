@@ -37,6 +37,15 @@ public final class ComputersController {
     private(set) var choosing: NearbyComputer?
 
     var showAdd = false
+    /// Adding a Linux server: whether the sheet is open, the address typed,
+    /// what is happening now, and how it ended.
+    var showServer = false
+    var serverAddress = ""
+    private(set) var serverStep: String?
+    private(set) var serverEnd: (ok: Bool, words: String)?
+    private var serverWork: Process?
+    /// The program that does it, set by the app.
+    @ObservationIgnored var gateway: () -> URL? = { nil }
     var showJoin = false
     var showPhone = false
     /// The phone the person is being asked about removing.
@@ -52,7 +61,10 @@ public final class ComputersController {
     init(client: AdminClient) { self.client = client }
 
     /// Sample data, for the preview tool.
-    func sample(_ pool: PoolState, _ around: Around) { self.pool = pool; self.around = around; looked = true }
+    func sample(_ pool: PoolState, _ around: Around) {
+        self.pool = pool; self.around = around; looked = true
+        storage = SharedStorage(on: true, folder: NSHomeDirectory() + "/Trace Storage", freeGB: 120)
+    }
 
     // MARK: For an edition (see Edition)
 
@@ -170,6 +182,92 @@ public final class ComputersController {
         showAdd = false
         addStep = .choosing
     }
+
+    // MARK: Storage
+
+    private(set) var storage: SharedStorage?
+    private(set) var storageError: String?
+    /// The computer whose drive is being opened.
+    private(set) var openingDrive: String?
+
+    func lookAtStorage() async {
+        if let now = try? await client.storage() { storage = now }
+    }
+
+    func setStorage(_ on: Bool, folder: String = "") {
+        Task {
+            do { try await client.setStorage(on, folder: folder); storageError = nil } catch { storageError = Self.words(error) }
+            await lookAtStorage()
+        }
+    }
+
+    func chooseStorageFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
+        panel.prompt = "Use This Folder"
+        panel.message = "Choose a folder for files from your other computers. Files already in it are shared with them too."
+        NSApp.activate()
+        if panel.runModal() == .OK, let url = panel.url { setStorage(true, folder: url.path) }
+    }
+
+    /// Opens another computer's storage as a drive, and shows it in Finder.
+    func openDrive(_ id: String, _ name: String) {
+        guard openingDrive == nil else { return }
+        openingDrive = id
+        Task {
+            defer { openingDrive = nil }
+            do {
+                let at = try await client.drive(of: id).open()
+                storageError = nil
+                NSWorkspace.shared.open(at)
+                _ = try? await client.used(.storage, on: name)
+            } catch is DriveError {
+                storageError = "macOS couldn’t open \(name)’s storage. Try again."
+            } catch { storageError = Self.words(error) }
+        }
+    }
+
+    // MARK: Adding a server
+
+    /// Runs the gateway's own "add" command, which logs in with the person's
+    /// SSH, puts Trace Engine there if it needs to, and compares the codes.
+    func addServer() {
+        let to = serverAddress.trimmingCharacters(in: .whitespaces)
+        guard serverWork == nil, !to.isEmpty else { return }
+        guard let program = gateway() else { serverEnd = (false, "Part of Trace Engine is missing. Install it again."); return }
+        let p = Process(), pipe = Pipe()
+        p.executableURL = program
+        p.arguments = ["add", to, "--state-dir", client.folder.url.path]
+        p.standardOutput = pipe
+        p.standardError = pipe
+        p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch { serverEnd = (false, "That couldn’t be started. Try again."); return }
+        serverWork = p; serverEnd = nil; serverStep = "Logging in…"
+        Task {
+            var said: [String] = [], steps = 0
+            do {
+                for try await line in pipe.fileHandleForReading.bytes.lines {
+                    said.append(line)
+                    if line.hasSuffix("…") { serverStep = line; steps = said.count }
+                }
+            } catch {}
+            await Task.detached { p.waitUntilExit() }.value
+            guard serverWork === p else { return } // closed meanwhile
+            serverWork = nil; serverStep = nil
+            let end = said.dropFirst(steps).joined(separator: "\n")
+            serverEnd = (p.terminationStatus == 0, end.isEmpty ? "It stopped before it finished. Try again." : end)
+            await refresh()
+        }
+    }
+
+    func endServer() {
+        let p = serverWork
+        serverWork = nil; serverStep = nil; serverEnd = nil; showServer = false
+        p?.terminate()
+    }
+
+    /// Sample data, for the preview tool.
+    func sampleServer(_ step: String?, _ end: (Bool, String)?) { serverAddress = "you@home-server"; serverStep = step; serverEnd = end.map { (ok: $0.0, words: $0.1) } }
 
     // MARK: What this Mac shares
 
@@ -423,6 +521,7 @@ struct ComputersTab: View {
                     notes
                 }
             }
+            if let pool = computers.pool, !pool.members.isEmpty { storageSection(pool) }
             NetworkSection(computers: computers)
             if let pool = computers.pool, !pool.members.isEmpty {
                 sharesSection(pool)
@@ -446,9 +545,56 @@ struct ComputersTab: View {
         } message: { phone in
             Text("It will need to scan a new code to ask your computers again.")
         }
+        .sheet(isPresented: $computers.showServer, onDismiss: { computers.endServer() }) { ServerSheet(computers: computers) }
         .sheet(isPresented: $computers.showJoin, onDismiss: { computers.endJoin() }) {
             JoinSheet(computers: computers)
         }
+    }
+
+    private func storageSection(_ pool: PoolState) -> some View {
+        Section {
+            ForEach(pool.members) { m in
+                let away = m.status?.away ?? true
+                HStack(spacing: 10) {
+                    Image(systemName: "externaldrive").foregroundStyle(away ? .tertiary : .secondary).frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(m.name)
+                        if away {
+                            Text("Away").font(.caption).foregroundStyle(.secondary)
+                        } else if let free = m.status?.freeDiskGB, free >= 1 {
+                            Text("\(Int(free).formatted()) GB free").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if computers.openingDrive == m.id { ProgressView().controlSize(.small) }
+                    Button("Open in Finder") { computers.openDrive(m.id, m.name) }.controlSize(.small)
+                        .disabled(away || computers.openingDrive != nil)
+                        .accessibilityLabel("Open \(m.name)’s storage in Finder")
+                }
+            }
+            if let mine = computers.storage {
+                Toggle(isOn: Binding(get: { mine.on }, set: { computers.setStorage($0) })) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Let my other computers keep files on this Mac")
+                        Text(mine.on ? "In \((mine.folder as NSString).abbreviatingWithTildeInPath). They reach only this folder." : "They reach one folder, and nothing else.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if mine.on {
+                    HStack {
+                        Button("Show Folder") { NSWorkspace.shared.open(URL(fileURLWithPath: mine.folder)) }.controlSize(.small)
+                        Button("Change…") { computers.chooseStorageFolder() }.controlSize(.small)
+                    }
+                }
+            }
+            if let err = computers.storageError { Text(err).font(.caption).foregroundStyle(.orange) }
+        } header: {
+            Text("Storage")
+        } footer: {
+            Text("A computer’s storage opens like a drive. A file you delete from it stays there for 30 days.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task { await computers.lookAtStorage() }
     }
 
     @ViewBuilder private var notes: some View {
@@ -589,6 +735,55 @@ private struct ConnectSheet: View {
         case let .failed(_, why): .failed(why)
         }
     }
+}
+
+struct ServerSheet: View {
+    @Bindable var computers: ComputersController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add a Linux Server").font(.system(size: 15, weight: .semibold))
+            if let end = computers.serverEnd, end.ok {
+                Label(end.words, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 13)).foregroundStyle(.primary, Theme.good).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Type the login you use for it with SSH. Trace Engine is installed there if it needs to be, and the server then works with this Mac and shares its apps and storage with it.")
+                    .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                TextField("Server", text: $computers.serverAddress, prompt: Text("you@server"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).disabled(computers.serverStep != nil)
+                    .onSubmit { computers.addServer() }
+                if let step = computers.serverStep {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(step).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    }
+                }
+                if let end = computers.serverEnd {
+                    Text(end.words).font(.system(size: 12)).foregroundStyle(.orange)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack {
+                Spacer()
+                if computers.serverEnd?.ok == true {
+                    Button("Done") { computers.endServer() }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel") { computers.endServer() }.keyboardShortcut(.cancelAction)
+                    Button("Add") { computers.addServer() }.keyboardShortcut(.defaultAction)
+                        .disabled(computers.serverStep != nil || computers.serverAddress.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .padding(20).frame(width: 400)
+    }
+}
+
+/// The sheet with sample data, for the preview tool.
+@MainActor
+public func serverPreview(step: String? = nil, end: (Bool, String)? = nil) -> some View {
+    let c = ComputersController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))))
+    c.sampleServer(step, end)
+    return ServerSheet(computers: c)
 }
 
 private struct JoinSheet: View {
@@ -808,6 +1003,14 @@ struct NetworkSection: View {
                             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Linux server")
+                        Text("Added from here. There’s nothing to do on the server.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Add a Server…") { computers.showServer = true }.controlSize(.small)
+                }
                 if let pool = computers.pool {
                     Toggle(isOn: Binding(get: { pool.findable }, set: { computers.setFindable($0) })) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -834,6 +1037,8 @@ struct NetworkSection: View {
 
 
 /// Setup's own step for connecting computers: the same live list.
+enum TraceEngineSite { static let download = URL(string: "https://github.com/YourTraceApps/trace-engine/releases/latest")! }
+
 struct SetupComputers: View {
     @Bindable var computers: ComputersController
 
@@ -847,14 +1052,13 @@ struct SetupComputers: View {
                 }
             }
             NetworkSection(computers: computers)
-            if let pool = computers.pool, edition.rulesSetBy?(pool) == nil {
+            if edition.addButtons == nil {
                 Section {
-                    Toggle(isOn: Binding(get: { pool.jobs }, set: { computers.setJobs($0) })) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Let them run jobs on this Mac")
-                            Text("Each program runs sealed off: it can't see your files or the network.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    LabeledContent {
+                        ShareLink("Send Link…", item: TraceEngineSite.download).controlSize(.small)
+                    } label: {
+                        Text("Trace Engine isn’t on it yet?")
+                        Text("AirDrop or send it the download. Open Trace Engine there, and it appears above.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -863,6 +1067,7 @@ struct SetupComputers: View {
         .task { await computers.poll() }
         .task { await computers.pollAround() }
         .sheet(isPresented: $computers.showAdd, onDismiss: { computers.cancelAdd() }) { ConnectSheet(computers: computers) }
+        .sheet(isPresented: $computers.showServer, onDismiss: { computers.endServer() }) { ServerSheet(computers: computers) }
         .sheet(isPresented: $computers.showJoin, onDismiss: { computers.endJoin() }) { JoinSheet(computers: computers) }
     }
 
@@ -875,4 +1080,44 @@ public func setupComputersPreview(_ pool: PoolState, _ around: Around) -> AnyVie
     let c = ComputersController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))))
     c.sample(pool, around)
     return AnyView(SetupComputers(computers: c))
+}
+
+/// Setup's apps step: what can move to the computer just connected,
+/// and its storage.
+struct SetupApps: View {
+    @Bindable var apps: AppsController
+    @Bindable var computers: ComputersController
+
+    var body: some View {
+        AppsTab(apps: apps, setup: AnyView(storage))
+    }
+
+    @ViewBuilder private var storage: some View {
+        let open = (computers.pool?.members ?? []).filter { $0.status?.away == false }
+        if !open.isEmpty {
+            Section {
+                ForEach(open) { m in
+                    HStack(spacing: 10) {
+                        Image(systemName: "externaldrive").foregroundStyle(.secondary).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(m.name)’s storage")
+                            if let free = m.status?.freeDiskGB, free >= 1 { Text("\(Int(free).formatted()) GB free").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        if computers.openingDrive == m.id { ProgressView().controlSize(.small) }
+                        Button("Open in Finder") { computers.openDrive(m.id, m.name) }.controlSize(.small).disabled(computers.openingDrive != nil)
+                    }
+                }
+                if let err = computers.storageError { Text(err).font(.caption).foregroundStyle(.orange) }
+            } header: { Text("Keep files there") }
+        }
+    }
+}
+
+/// Setup's apps step with sample data, for the preview tool.
+@MainActor
+public func setupAppsPreview(_ pool: PoolState) -> AnyView {
+    let c = ComputersController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))))
+    c.sample(pool, Around())
+    return AnyView(SetupApps(apps: sampleApps(), computers: c))
 }

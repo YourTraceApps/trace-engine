@@ -15,7 +15,9 @@ public struct StateFolder: Sendable {
 
     public init(url: URL) { self.url = url }
 
+    /// TRACE_ENGINE_STATE points at another one, for development.
     public static var standard: StateFolder {
+        if let path = ProcessInfo.processInfo.environment["TRACE_ENGINE_STATE"] { return StateFolder(url: URL(fileURLWithPath: path, isDirectory: true)) }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return StateFolder(url: base.appendingPathComponent(Brand.dirName, isDirectory: true))
     }
@@ -39,10 +41,23 @@ public struct StateFolder: Sendable {
         return s.isEmpty ? nil : s
     }
 
-    /// True when gateway.json names a process that is still running.
+    /// True when gateway.json names a gateway that is still running. After a
+    /// power cut the file is still there and another program may have its
+    /// process number, so the gateway's port has to answer too.
     public func gatewayRunning() -> Bool {
-        guard let rf = runFile(), rf.pid > 0 else { return false }
-        return kill(rf.pid, 0) == 0 || errno == EPERM
+        guard let rf = runFile(), rf.pid > 0, let port = UInt16(exactly: rf.port) else { return false }
+        guard kill(rf.pid, 0) == 0 || errno == EPERM else { return false }
+        let s = socket(AF_INET, SOCK_STREAM, 0)
+        guard s >= 0 else { return false }
+        defer { close(s) }
+        var to = sockaddr_in()
+        to.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        to.sin_family = sa_family_t(AF_INET)
+        to.sin_port = port.bigEndian
+        to.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &to) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
+        }
     }
 }
 
@@ -1004,6 +1019,13 @@ public struct AdminClient: Sendable {
     public func setJobs(_ on: Bool) async throws {
         _ = try await poolCall("PUT", "/admin/pool/jobs", body: ["on": on])
     }
+
+    /// Whether the person's other computers may use this one's apps.
+    public func sharesApps() async throws -> Bool {
+        struct On: Decodable { let on: Bool }
+        return try JSONDecoder().decode(On.self, from: await poolCall("GET", "/admin/pool/windows")).on
+    }
+    public func setSharesApps(_ on: Bool) async throws { _ = try await poolCall("PUT", "/admin/pool/windows", body: ["on": on]) }
 
     /// Whether a connected app may run jobs.
     public func appMayRunJobs(_ id: String) async throws -> Bool {

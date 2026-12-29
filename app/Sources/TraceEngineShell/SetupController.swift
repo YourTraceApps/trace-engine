@@ -24,6 +24,8 @@ final class SetupController {
     @ObservationIgnored weak var models: ModelsController?
     /// The computers step is the same live list as Settings › Computers.
     @ObservationIgnored weak var computers: ComputersController?
+    /// The apps step shows the same choices as Settings › Apps.
+    @ObservationIgnored weak var apps: AppsController?
 
     init(client: AdminClient, downloads: Downloads) {
         self.client = client
@@ -50,7 +52,8 @@ final class SetupController {
         actions.back = { [weak self] in self?.back() }
         actions.skipAI = { [weak self] in self?.content.step = .ready }
         let root = SetupRoot(controller: self, actions: actions, modelsView: nil,
-                             computersView: computers.map { AnyView(SetupComputers(computers: $0)) })
+                             computersView: computers.map { AnyView(SetupComputers(computers: $0)) },
+                             appsView: computers.flatMap { c in apps.map { AnyView(SetupApps(apps: $0, computers: c)) } })
         let w = window ?? {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 580),
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -112,24 +115,32 @@ final class SetupController {
     private func next() {
         switch content.step {
         case .welcome: content.step = .computers
-        case .computers:
-            if content.ollama == .ready {
-                content.step = .model
-            } else {
-                content.neededOllama = true
-                content.step = .ollama
-            }
+        case .computers: if hasComputers { content.step = .apps } else { toAI() }
+        case .apps: toAI()
         case .ollama: content.step = .model
         case .model: content.step = .ready
         case .ready: finish()
         }
     }
 
+    private func toAI() {
+        if content.ollama == .ready {
+            content.step = .model
+        } else {
+            content.neededOllama = true
+            content.step = .ollama
+        }
+    }
+
+    var hasComputers: Bool { computers?.pool?.members.isEmpty == false }
+
     private func back() {
+        let before: SetupContent.Step = hasComputers ? .apps : .computers
         switch content.step {
         case .computers: content.step = .welcome
-        case .ollama: content.step = .computers
-        case .model: content.step = content.neededOllama && content.ollama != .ready ? .ollama : .computers
+        case .apps: content.step = .computers
+        case .ollama: content.step = before
+        case .model: content.step = content.neededOllama && content.ollama != .ready ? .ollama : before
         case .ready: content.step = .model
         case .welcome: break
         }
@@ -221,13 +232,15 @@ private struct SetupRoot: View {
     let actions: SetupActions
     let modelsView: AnyView?
     let computersView: AnyView?
+    let appsView: AnyView?
     var body: some View {
-        SetupView(content: shown, actions: actions, modelsView: modelsView, computersView: computersView)
+        SetupView(content: shown, actions: actions, modelsView: modelsView, computersView: computersView, appsView: appsView)
     }
 
     /// The content with the shared download's state folded in.
     private var shown: SetupContent {
         var c = controller.content
+        c.hasComputers = controller.hasComputers
         let d = controller.downloads
         if let job = d.job {
             c.download = job.status == "Getting it ready" ? .preparing

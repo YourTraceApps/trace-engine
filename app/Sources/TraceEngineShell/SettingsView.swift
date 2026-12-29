@@ -4,7 +4,7 @@ import TraceEngineCore
 import TraceEngineUI
 
 /// Which Settings tab is showing. The menu opens Settings on a given tab.
-enum SettingsTab: String, Hashable { case computers, activity, models, apps, general }
+enum SettingsTab: String, Hashable { case computers, apps, activity, models, connected, general }
 
 /// The one place to change Trace Engine after setup: the computers first,
 /// then what they do (activity, AI models), who may ask, and the rest.
@@ -16,16 +16,20 @@ struct SettingsView: View {
             ComputersTab(computers: state.computers, jobs: state.jobList)
                 .tabItem { Label("Computers", systemImage: "desktopcomputer") }
                 .tag(SettingsTab.computers)
+            AppsTab(apps: state.everyApp)
+                .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
+                .tag(SettingsTab.apps)
             ActivityTab(state: state)
                 .tabItem { Label("Activity", systemImage: "waveform.path.ecg") }
                 .tag(SettingsTab.activity)
             state.modelsWindow.embeddedView(engine: state.status == nil ? nil : AnyView(
-                EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })))
+                EngineRow(engine: state.engine, ready: state.status?.ollama.ok == true, install: { state.installEngine() })),
+                tryIt: { state.tryWindow.show(state: state, openModels: { state.settingsTab = .models }) })
                 .tabItem { Label("AI Models", systemImage: "cpu") }
                 .tag(SettingsTab.models)
-            AppsTab(state: state)
-                .tabItem { Label("Apps", systemImage: "app.connected.to.app.below.fill") }
-                .tag(SettingsTab.apps)
+            ConnectedTab(state: state)
+                .tabItem { Label("Connected", systemImage: "app.connected.to.app.below.fill") }
+                .tag(SettingsTab.connected)
             GeneralTab(state: state)
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
@@ -67,7 +71,7 @@ private struct GeneralTab: View {
     }
 }
 
-private struct AppsTab: View {
+private struct ConnectedTab: View {
     @Bindable var state: AppState
     @State private var open: ConnectedApp?
 

@@ -34,7 +34,15 @@ func runWindow(dir, view, tab string) {
 		return
 	}
 
+	start := func(args ...string) error {
+		exe, err := osExecutable()
+		if err != nil {
+			return err
+		}
+		return execCommand(exe, args...).Start()
+	}
 	b := &desktopui.Bridge{
+		Start:  start,
 		Client: adminclient.New(dir), Dir: dir, OS: runtime.GOOS,
 		OpenURL: openURL,
 		Close:   func() { w.Dispatch(w.Terminate) },
@@ -99,6 +107,14 @@ func runWindow(dir, view, tab string) {
 		"te_open":              b.Open,
 		"te_openWindow":        b.OpenWindowNamed,
 		"te_closeWindow":       b.CloseWindow,
+		"te_farApps":           b.FarApps,
+		"te_lookForApps":       b.LookForApps,
+		"te_chooseApp":         b.ChooseApp,
+		"te_findApps":          b.FindApps,
+		"te_getApp":            b.GetApp,
+		"te_bringLogins":       b.BringLogins,
+		"te_shareApps":         b.ShareApps,
+		"te_openFar":           b.OpenFar,
 	}
 	for name, f := range desktopui.ExtraBinds(b) {
 		binds[name] = f

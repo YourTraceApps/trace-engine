@@ -82,6 +82,8 @@ type Config struct {
 	// FreeDisk is the free space, in GB, where Ollama keeps its models;
 	// models.FreeDiskGB(models.ModelsDir()) if nil.
 	FreeDisk func() float64
+
+	storage *storage // set by New
 	// CanCombine, with a Pool, says whether this computer has the programs
 	// to run a model together with others and they run here (llamacpp.Find
 	// and llamacpp.Usable). Nil: false.
@@ -112,6 +114,9 @@ var thisSystem = sync.OnceValue(models.ThisMac)
 // first, then the key check, then the body cap, then the route table and
 // the proxy.
 func New(cfg Config) http.Handler {
+	if cfg.Pool != nil {
+		cfg.storage = newStorage(cfg)
+	}
 	if cfg.Ollama == nil {
 		cfg.Ollama = ollama.New(cfg.Upstream)
 	}
@@ -237,7 +242,21 @@ func New(cfg Config) http.Handler {
 			apps.ServeHTTP(w, r)
 		}
 	})
-	return accessLog(cfg.Log, guard.Gate(cfg.Port, split))
+	logged := accessLog(cfg.Log, guard.Gate(cfg.Port, split))
+	if cfg.storage == nil {
+		return logged
+	}
+	// Files on another computer. Their names are nobody's business, so these
+	// requests are not logged; and they can be large, so they are not held
+	// in memory as the others are.
+	drive := guard.Gate(cfg.Port, http.HandlerFunc(cfg.storage.drive))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, drivePath) {
+			drive.ServeHTTP(w, r)
+			return
+		}
+		logged.ServeHTTP(w, r)
+	})
 }
 
 // upstreamError answers when Ollama cannot be reached: the models check's
@@ -730,7 +749,12 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 		info := &reqInfo{}
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), infoKey{}, info)))
-		log.Info("request",
+		// The app asks for its own pages every few seconds, all day.
+		level := slog.LevelInfo
+		if sw.status < 400 && strings.HasPrefix(r.URL.Path, "/admin/") || r.URL.Path == "/" {
+			level = slog.LevelDebug
+		}
+		log.Log(r.Context(), level, "request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", sw.status,

@@ -4,7 +4,7 @@ import TraceEngineCore
 /// Everything the setup window shows. The app fills it from the gateway; the
 /// preview tool fills it with samples.
 public struct SetupContent {
-    public enum Step: Int, CaseIterable { case welcome, computers, ollama, model, ready }
+    public enum Step: Int, CaseIterable { case welcome, computers, apps, ollama, model, ready }
 
     public enum OllamaState: Equatable {
         case checking, ready, notInstalled, notRunning, tooOld(String)
@@ -33,6 +33,9 @@ public struct SetupContent {
     /// left out of the progress dots, so people who already run Ollama
     /// never see a step they skipped.
     public var neededOllama: Bool = false
+    /// Whether another computer is connected. Without one there is nowhere to
+    /// move an app to, so that step is left out.
+    public var hasComputers = false
     /// The model downloading in the background, if any.
     public var downloadingModel: String?
     /// Trace Engine's own copy of Ollama.
@@ -114,10 +117,13 @@ public struct SetupView: View {
     let modelsView: AnyView?
     /// The live list of computers on the network.
     let computersView: AnyView?
+    /// Apps to move to the computer just connected, and its storage.
+    let appsView: AnyView?
     @State private var link = ""
     @State private var showMore = false
 
-    public init(content: SetupContent, actions: SetupActions, modelsView: AnyView? = nil, computersView: AnyView? = nil) {
+    public init(content: SetupContent, actions: SetupActions, modelsView: AnyView? = nil, computersView: AnyView? = nil, appsView: AnyView? = nil) {
+        self.appsView = appsView
         self.computersView = computersView
         self.content = content
         self.actions = actions
@@ -133,6 +139,7 @@ public struct SetupView: View {
                 switch content.step {
                 case .welcome: welcome
                 case .computers: computersView ?? AnyView(EmptyView())
+                case .apps: appsView ?? AnyView(EmptyView())
                 case .ollama: ollama
                 case .model: if let modelsView { modelsView } else { model }
                 case .ready: ready
@@ -150,7 +157,7 @@ public struct SetupView: View {
     // MARK: Frame shared by every step
 
     private var visibleSteps: [SetupContent.Step] {
-        SetupContent.Step.allCases.filter { $0 != .ollama || content.neededOllama }
+        SetupContent.Step.allCases.filter { ($0 != .ollama || content.neededOllama) && ($0 != .apps || content.hasComputers) }
     }
 
     private var header: some View {
@@ -172,6 +179,7 @@ public struct SetupView: View {
         switch content.step {
         case .welcome: "Welcome to Trace Engine"
         case .computers: "Connect Your Computers"
+        case .apps: "Move Your First Apps"
         case .ollama: "Use AI Models Too?"
         case .model: "Choose an AI Model"
         case .ready: "You're All Set"
@@ -180,8 +188,9 @@ public struct SetupView: View {
 
     private var stepSubtitle: String {
         switch content.step {
-        case .welcome: "Put all your computers to work as one."
-        case .computers: "Open Trace Engine on each one. They appear here when they're on the same network."
+        case .welcome: "Everything your other computers have, on this one."
+        case .computers: "A Mac mini, an old laptop, a PC or a server. It gives this Mac its apps, storage and power."
+        case .apps: "They open in a window here, as they always did, but use the other computer's memory and processor."
         case .ollama: "Your computers can also run private AI for your apps. It needs a free AI engine, set up for you here."
         case .model: content.selected.map(isInstalled) == true
             ? "This one suits this Mac, and it's already installed. Add others any time in Settings."
@@ -216,6 +225,8 @@ public struct SetupView: View {
         case .welcome:
             Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
         case .computers:
+            Button(content.hasComputers ? "Continue" : "Skip for Now", action: actions.next).keyboardShortcut(.defaultAction)
+        case .apps:
             Button("Continue", action: actions.next).keyboardShortcut(.defaultAction)
         case .ollama:
             // Never wait here: the engine carries on in the background.
@@ -249,9 +260,9 @@ public struct SetupView: View {
 
     private var welcome: some View {
         Form {
-            point("desktopcomputer.and.macbook", "Connect your computers", "Macs, Windows PCs and Linux machines, on your own network.")
-            point("square.stack.3d.up", "Share the work", "Give a job many files, and each computer takes some of them.")
-            point("app.connected.to.app.below.fill", "Use it from your apps", "Apps you approve can run jobs and use private AI models.")
+            point("macwindow.on.rectangle", "Run apps on another computer", "They open in a window here and leave this Mac's memory free.")
+            point("externaldrive", "Keep files on another computer", "Its storage opens in Finder, like a drive.")
+            point("square.stack.3d.up", "Share bigger work", "Private AI and long jobs run on whichever computers are free.")
             if let mac = content.mac {
                 LabeledContent("This Mac brings", value: "\(mac.chip) · \(mac.memoryGB) GB of memory")
             }
@@ -400,9 +411,15 @@ public struct SetupView: View {
             } label: {
                 Text("Find it in the menu bar")
             }
-            LabeledContent("Connect more computers", value: "Settings › Computers")
+            if content.hasComputers {
+                LabeledContent("Open an app you moved", value: "From the Dock or Spotlight, as usual")
+                LabeledContent("Move more apps", value: "Settings › Apps")
+                LabeledContent("Open another computer's files", value: "Settings › Computers")
+            } else {
+                LabeledContent("Connect a computer", value: "Settings › Computers")
+                LabeledContent("Choose where apps run", value: "Settings › Apps")
+            }
             LabeledContent("See which computer did what", value: "Settings › Activity")
-            LabeledContent("Connect an app", value: "Use its Connect Trace button")
         }
         .formStyle(.grouped)
         .scrollDisabled(true)

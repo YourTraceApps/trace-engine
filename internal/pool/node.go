@@ -220,6 +220,9 @@ type Node struct {
 
 	worker workerTunnels // the tunnels to this computer's combining worker (tunnel.go)
 	host   hostTunnels   // the tunnels this computer opened to workers (tunnel.go)
+
+	windows windowSide // apps used from another computer (window.go)
+	files   windowSide // files kept for another computer (window.go)
 }
 
 // NewNode makes a node. port is the port its pool listener uses.
@@ -806,6 +809,10 @@ func (n *Node) Handler() http.Handler {
 			n.serveJob(w, r, peer)
 		case r.Method == http.MethodGet && r.URL.Path == "/pool/v1/rpc":
 			n.serveTunnel(w, r, peer)
+		case r.Method == http.MethodGet && r.URL.Path == WindowPath:
+			n.serveSide(w, r, peer, &n.windows, WindowProtocol, "apps_off")
+		case r.Method == http.MethodGet && r.URL.Path == FilesPath:
+			n.serveSide(w, r, peer, &n.files, FilesProtocol, "storage_off")
 		default:
 			if !n.ext.Serve(w, r, peer) {
 				writeError(w, "not_a_member")

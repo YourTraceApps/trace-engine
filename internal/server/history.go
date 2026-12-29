@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"aigate/internal/apierr"
@@ -24,6 +25,19 @@ type history struct {
 	// most the page lists.
 	Total    int `json:"total"`
 	JobCount int `json:"job_count"`
+	// Uses is what the person used on another computer, and UseCount how
+	// many times.
+	Uses     []useView `json:"uses"`
+	UseCount int       `json:"use_count"`
+}
+
+type useView struct {
+	ID       int64      `json:"id"`
+	Kind     string     `json:"kind"` // app, added or storage
+	App      string     `json:"app"`
+	Computer string     `json:"computer"`
+	Began    time.Time  `json:"began"`
+	Ended    *time.Time `json:"ended"`
 }
 
 type historyJob struct {
@@ -36,9 +50,10 @@ type historyBar struct {
 	At      time.Time `json:"at"`
 	Answers int       `json:"answers"`
 	Jobs    int       `json:"jobs"`
+	Uses    int       `json:"uses"`
 }
 
-const maxHistoryJobs = 100
+const maxHistoryJobs, maxHistoryUses = 100, 100
 
 // stretch is where a named range begins, and how to step through it. The
 // gateway runs on the owner's computer, so its days are theirs.
@@ -66,7 +81,7 @@ func stretch(name string, now time.Time, first time.Time) (from time.Time, next 
 
 // look puts a stretch of the kept history together with the jobs going on.
 func look(cfg Config, rt *router, name, app string, now time.Time) (history, error) {
-	h := history{Range: name, Apps: []string{}, Answers: []appActivity{}, Jobs: []historyJob{}, Bars: []historyBar{}}
+	h := history{Range: name, Apps: []string{}, Answers: []appActivity{}, Jobs: []historyJob{}, Bars: []historyBar{}, Uses: []useView{}}
 	var since time.Time
 	if name == "today" || name == "week" || name == "month" {
 		since, _ = stretch(name, now, time.Time{})
@@ -78,6 +93,10 @@ func look(cfg Config, rt *router, name, app string, now time.Time) (history, err
 		return h, err
 	}
 	past, err := cfg.Store.JobsSince(since)
+	if err != nil {
+		return h, err
+	}
+	uses, err := cfg.Store.UsesSince(since)
 	if err != nil {
 		return h, err
 	}
@@ -94,6 +113,9 @@ func look(cfg Config, rt *router, name, app string, now time.Time) (history, err
 	}
 	if len(past) > 0 && past[len(past)-1].Started.Before(first) {
 		first = past[len(past)-1].Started
+	}
+	if len(uses) > 0 && uses[len(uses)-1].Began.Before(first) {
+		first = uses[len(uses)-1].Began
 	}
 	from, next := stretch(name, now, first)
 	for t := from; !t.After(now); t = next(t) {
@@ -154,6 +176,21 @@ func look(cfg Config, rt *router, name, app string, now time.Time) (history, err
 		}
 		h.Jobs = append(h.Jobs, historyJob{v, p.App})
 	}
+	for _, u := range uses {
+		if !seen(u.App) {
+			continue
+		}
+		h.UseCount++
+		bar(u.Began).Uses++
+		if len(h.Uses) == maxHistoryUses {
+			continue
+		}
+		v := useView{ID: u.ID, Kind: u.Kind, App: u.App, Computer: u.Computer, Began: u.Began}
+		if !u.Ended.IsZero() {
+			v.Ended = &u.Ended
+		}
+		h.Uses = append(h.Uses, v)
+	}
 	slices.SortFunc(h.Apps, cmp.Compare[string])
 	return h, nil
 }
@@ -186,6 +223,35 @@ func historyRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, h)
+	})
+	mux.HandleFunc("POST /admin/uses", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Kind     string `json:"kind"`
+			App      string `json:"app"`
+			Computer string `json:"computer"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil || in.Computer == "" ||
+			!slices.Contains([]string{"app", "added", "storage"}, in.Kind) || (in.App == "") != (in.Kind == "storage") {
+			apierr.Write(w, http.StatusBadRequest, "invalid_request_error", "bad_request", "Say what was used, and on which computer.")
+			return
+		}
+		id, err := cfg.Store.AddUse(store.Use{Kind: in.Kind, App: in.App, Computer: in.Computer, Began: time.Now()})
+		if err != nil {
+			apierr.Write(w, http.StatusInternalServerError, "server_error", "internal", "The history could not be read or changed.")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]int64{"id": id})
+	})
+	mux.HandleFunc("POST /admin/uses/{id}/end", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err == nil {
+			err = cfg.Store.EndUse(id, time.Now())
+		}
+		if err != nil {
+			apierr.Write(w, http.StatusBadRequest, "invalid_request_error", "bad_request", "The history could not be read or changed.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("DELETE /admin/activity", func(w http.ResponseWriter, r *http.Request) {
 		var going []string

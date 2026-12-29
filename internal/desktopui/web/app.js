@@ -14,6 +14,9 @@ const ui = {
   use: "chat", query: "", everyone: false, results: null, searching: false, searchError: "",
   link: "", prompt: "", answer: null, asking: false, tryError: "",
   busy: false, error: "",
+  // The Apps page: its list, the search over it, and the dialog that finds
+  // an app for another computer.
+  far: null, farShares: false, farSeen: -1, farSearch: "", find: null, farRest: false,
   // The sheet for a model that runs on your computers together.
   sheet: null,
   // The computers on this network, and the one being connected.
@@ -219,17 +222,18 @@ function viewSetup() {
 // may ask, and the rest.
 
 function viewSettings() {
-  const tabs = [["computers", "Computers"], ["jobs", "Activity"], ["models", "AI Models"], ["apps", "Apps"], ["general", "General"]];
+  const tabs = [["computers", "Computers"], ["run", "Apps"], ["jobs", "Activity"], ["models", "AI Models"], ["apps", "Connected"], ["general", "General"]];
   let body = "";
   if (!S || !S.gateway_up) body = `<p class="note">Trace Engine isn't running. Start it from the tray menu.</p>`;
   else if (ui.tab === "general") body = tabGeneral();
   else if (ui.tab === "models") body = tabModels();
   else if (ui.tab === "computers") body = tabComputers();
   else if (ui.tab === "jobs") body = tabJobs();
+  else if (ui.tab === "run") body = tabRun();
   else body = tabApps();
   return `<div class="window"><div class="tabs">${tabs.map(([k, t]) =>
     `<button data-tab="${k}" class="${ui.tab === k ? "on" : ""}">${t}${k === "apps" && S?.pending?.length ? ` (${S.pending.length})` : ""}</button>`).join("")}</div>
-    <div class="scroll">${body}${errorLine()}</div>${ui.tab === "computers" ? computerDialogs() : ""}${ui.tab === "models" && ui.sheet ? togetherSheet() : ""}</div>`;
+    <div class="scroll">${body}${errorLine()}</div>${ui.tab === "computers" ? computerDialogs() : ""}${ui.tab === "models" && ui.sheet ? togetherSheet() : ""}${ui.tab === "run" && ui.find ? findDialog() : ""}</div>`;
 }
 
 function tabGeneral() {
@@ -369,6 +373,94 @@ function tabModels() {
       <p class="note">Searching sends only your search words to Hugging Face. Your prompts are never part of it.</p>
     </div></details>`;
   return out;
+}
+
+// Apps: every app on the person's computers, and which computer runs each.
+// Names come from other computers and from the store, so all are escaped.
+
+async function pollFar() {
+  if (VIEW !== "settings" || ui.tab !== "run" || !S?.gateway_up) return;
+  if (ui.farSeen < 0) { ui.farSeen = 0; call("lookForApps"); }
+  const f = await call("farApps", ui.farSeen);
+  if (!f || f.same || !f.view) return;
+  if (document.activeElement?.tagName === "SELECT") return; // its list may be open
+  ui.far = f.view; ui.farSeen = f.view.seq; ui.farShares = f.shares;
+  if (ui.find) return runFind();
+  render();
+}
+
+const farTile = (r) => (r.icon ? `<img class="appicon" src="${esc(r.icon)}" alt="">` : `<div class="tile">${esc((r.name || "?")[0].toUpperCase())}</div>`);
+const adders = () => (ui.far?.computers || []).filter((c) => c.can_add);
+
+function farRow(r) {
+  const many = r.places.length > 1;
+  const where = r.adding ? `<span class="spinner"></span>`
+    : many ? `<select data-act="chooseApp" data-key="${esc(r.key)}" aria-label="Where ${esc(r.name)} runs">${r.places.map((p) =>
+      `<option value="${esc(p.id)}" ${p.id === r.at ? "selected" : ""}>${esc(p.computer)}</option>`).join("")}</select>`
+    : r.here && !r.moved && adders().length ? `<button data-act="findFor" data-key="${esc(r.key)}" data-name="${esc(r.name)}">Find…</button>`
+    : `<span class="value">${esc(r.at_name)}</span>`;
+  const sub = r.adding ? `Being added to ${esc(r.adding)}. This can take a few minutes.` : "";
+  return `<div class="row">${farTile(r)}<div class="grow"><div class="label">${esc(r.name)}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>
+    ${where}<button data-act="openFar" data-key="${esc(r.key)}">Open</button></div>
+    ${r.bring && !r.adding ? `<div class="row under"><div class="grow"><div class="label">Bring your logins</div><div class="sub">Sign-ins, saved passwords, bookmarks and history from ${esc(here())}.</div></div>
+      <button data-act="bringLogins" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-to="${esc(r.at_name)}">Bring…</button></div>` : ""}`;
+}
+
+function tabRun() {
+  const f = ui.far;
+  if (!f) return `<p class="note"><span class="spinner"></span>Looking for your apps…</p>`;
+  const q = ui.farSearch.trim().toLowerCase();
+  const rows = f.rows.filter((r) => !q || r.name.toLowerCase().includes(q));
+  const moved = rows.filter((r) => r.moved), far = rows.filter((r) => !r.moved && !r.here);
+  const can = rows.filter((r) => !r.moved && r.here && r.places.length > 1), rest = rows.filter((r) => !r.moved && r.here && r.places.length < 2);
+  const part = (title, list, note) => (list.length ? `<div class="group-title">${title}</div><div class="group">${list.map(farRow).join("")}</div>${note ? `<p class="note">${note}</p>` : ""}` : "");
+  const usual = S.os === "windows" ? "They're in your Start menu too, with the other computer's name." : "Open these as you always do. If the other computer is off, the one here opens.";
+  let out = `<div class="inline" style="margin-top:14px"><input type="text" id="farSearch" placeholder="Search your apps" value="${esc(ui.farSearch)}">
+    ${adders().length ? `<button data-act="findFor" data-key="" data-name="">Add App…</button>` : ""}</div>
+    <p class="note">Choose where each app runs. One that runs on another computer opens in a window here and uses that computer's memory and processor.</p>
+    ${f.problem ? `<p class="note warn">${esc(f.problem)}</p>` : ""}${f.note ? `<p class="note">${esc(f.note)}</p>` : ""}`;
+  if (!f.computers.length && !f.looking) out += `<div class="group" style="margin-top:12px"><div class="row"><div class="grow"><div class="label">Connect another computer first</div>
+    <div class="sub">Then its apps are here, and yours can run on it.</div></div><button class="primary" data-tab="computers">Connect…</button></div></div>`;
+  out += part(`Moved off ${esc(here())}`, moved, usual);
+  out += part("Can move", can, `An app starts fresh on the other computer, so sign in to it there once. The one here stays.`);
+  out += part("On your other computers", far);
+  const quiet = f.computers.filter((c) => c.why);
+  if (quiet.length) out += `<div class="group" style="margin-top:12px">${quiet.map((c) => row(esc(c.name), "", esc(c.why))).join("")}</div>`;
+  if (f.looking && !can.length && !far.length) out += `<p class="note"><span class="spinner"></span>Asking your other computers…</p>`;
+  if (S.os === "linux") out += `<div class="group-title">Sharing</div><div class="group"><div class="row"><div class="grow"><div class="label">Let my other computers use this one's apps</div>
+    <div class="sub">They see and control only the app they open.</div></div>
+    <label class="switch"><input type="checkbox" data-act="shareApps" ${ui.farShares ? "checked" : ""}><span></span></label></div></div>`;
+  if (rest.length) out += `<details class="advanced" data-act="farRest" ${ui.farRest || q ? "open" : ""}><summary>${rest.length} more on ${esc(here())}</summary>
+    <div class="group">${rest.map(farRow).join("")}</div></details>`;
+  return out;
+}
+
+// Finds an app for another computer in everything it can add.
+function findDialog() {
+  const d = ui.find, cs = adders(), c = cs.find((x) => x.id === d.on) || cs[0];
+  if (!c) return "";
+  const typed = d.typed.trim();
+  const link = /^https:\/\/\S+\.appimage$/i.test(typed), site = !link && /^(https:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(typed);
+  const item = (id, name, about, extra) => `<div class="row"><div class="grow"><div class="label">${esc(name)}</div><div class="sub">${esc(about || "")}</div>${extra || ""}</div>
+    <button data-act="getApp" data-on="${esc(c.id)}" data-app="${esc(id)}" data-name="${esc(d.name || name)}">${d.key ? "Use This" : "Add"}</button></div>`;
+  let list = "";
+  if (link) list += item(typed, d.name || typed.split("/").pop().replace(/[^A-Za-z].*$/, ""), `This download, from ${typed.split("/")[2]}. Add it only if you trust the site.`);
+  if (site) { const u = typed.startsWith("https://") ? typed : "https://" + typed; list += item("web:" + u, d.name || u.split("/")[2].replace(/^www\./, ""), "This website, in its own window"); }
+  list += d.found.map((s) => item(s.id, s.name, s.about, s.maker ? `<div class="sub good">✓ From ${esc(s.maker)}, checked by Flathub</div>` : `<div class="sub">Maker not checked by Flathub</div>`)).join("");
+  if (!list) list = `<div class="row muted">${!c.store ? `Getting the list of apps from ${esc(c.name)}…` : typed ? `No app by that name for ${esc(c.name)}. Paste the link to its Linux download (.AppImage), or its website.` : "Type an app's name."}</div>`;
+  return `<div class="overlay"><div class="dialog find"><h2>${d.name ? `Find ${esc(d.name)} for another computer` : "Add an app to another computer"}</h2>
+    <div class="inline"><input type="text" id="findText" placeholder="App name, website or download link" value="${esc(d.typed)}">
+    ${cs.length > 1 ? `<select data-act="findOn">${cs.map((x) => `<option value="${esc(x.id)}" ${x.id === c.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : ""}</div>
+    <div class="group found">${list}</div>
+    <div class="actions"><span class="note" style="flex:1">${c.store ? `${c.store.toLocaleString()} apps for ${esc(c.name)}, from Flathub` : ""}</span><button data-act="findCancel">Cancel</button></div></div></div>`;
+}
+
+async function runFind() {
+  const d = ui.find; if (!d) return;
+  const c = adders().find((x) => x.id === d.on) || adders()[0];
+  const typed = d.typed, found = c ? await call("findApps", typed, c.id) : [];
+  if (ui.find !== d || d.typed !== typed) return; // more was typed
+  d.found = found || []; render();
 }
 
 function tabApps() {
@@ -856,8 +948,16 @@ function viewTry() {
 
 function render() {
   const views = { setup: viewSetup, settings: viewSettings, approve: viewApprove, connect: viewConnect, try: viewTry };
+  // Drawing again keeps where the person was typing and had scrolled to.
+  const at = document.activeElement, id = at?.id, from = at?.selectionStart, to = at?.selectionEnd;
+  const places = [".scroll", ".found"].map((s) => [s, document.querySelector(s)?.scrollTop || 0]), tab = drawnTab;
   document.getElementById("app").innerHTML = (views[VIEW] || viewSettings)();
+  drawnTab = ui.tab;
+  if (tab === ui.tab) for (const [s, top] of places) { const el = document.querySelector(s); if (el && top) el.scrollTop = top; }
+  const again = id && document.getElementById(id);
+  if (again && again.tagName === "INPUT") { again.focus(); try { again.setSelectionRange(from, to); } catch { /* not a text field */ } }
 }
+let drawnTab = "";
 
 async function refresh(force) {
   try { S = await call("state"); } catch { S = null; }
@@ -920,6 +1020,13 @@ const actions = {
   allJobs() { ui.allJobs = !ui.allJobs; render(); },
   clearActivity() {
     if (confirm("Clear all activity? Every answer count and finished job is forgotten. This can't be undone.")) act(() => call("clearActivity"));
+  },
+  findFor(el) { ui.find = { key: el.dataset.key, name: el.dataset.name, typed: el.dataset.name, on: "", found: [] }; render(); document.getElementById("findText")?.focus(); runFind(); },
+  findCancel() { ui.find = null; render(); },
+  getApp(el) { const d = ui.find; ui.find = null; act(() => call("getApp", d.key, el.dataset.on, el.dataset.app, el.dataset.name), pollFar); },
+  openFar: (el) => act(() => call("openFar", el.dataset.key)),
+  bringLogins(el) {
+    if (confirm(`Bring your ${el.dataset.name} logins to ${el.dataset.to}? They go straight there over the encrypted connection between your computers. Anyone who can use your account on ${el.dataset.to} can then use them too.`)) act(() => call("bringLogins", el.dataset.key), pollFar);
   },
   stopJob: (el) => act(() => call("stopJob", el.dataset.id)),
   resumeSharing: () => act(() => call("resumeSharing")),
@@ -1077,6 +1184,10 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("change", (e) => {
   const a = e.target.dataset.act;
+  if (e.target.tagName === "SELECT") e.target.blur();
+  if (a === "chooseApp") act(() => call("chooseApp", e.target.dataset.key, e.target.value), pollFar);
+  if (a === "findOn") { ui.find.on = e.target.value; runFind(); }
+  if (a === "shareApps") { ui.farShares = e.target.checked; act(() => call("shareApps", e.target.checked)); }
   if (a === "login") act(() => call("setOpenAtLogin", e.target.checked));
   if (a === "everyone") { ui.everyone = e.target.checked; runSearch(); }
   if (a === "rule") act(() => call("setRules", { [e.target.dataset.key]: e.target.checked }));
@@ -1088,7 +1199,13 @@ document.addEventListener("change", (e) => {
   if (a === "setDefault") { const name = e.target.value; confirmWhere(name, () => act(() => call("setDefault", name))); }
 });
 
+document.addEventListener("input", (e) => {
+  if (e.target.id === "farSearch") { ui.farSearch = e.target.value; render(); }
+  if (e.target.id === "findText" && ui.find) { ui.find.typed = e.target.value; runFind(); }
+});
+
 document.addEventListener("toggle", (e) => {
+  if (e.target.dataset?.act === "farRest" && !ui.farSearch) ui.farRest = e.target.open;
   if (e.target.dataset?.act === "askedBy") {
     const app = e.target.dataset.app;
     if (e.target.open) ui.askedBy = app; else if (ui.askedBy === app) ui.askedBy = "";
@@ -1113,6 +1230,10 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { if (phoneStep().step === "check") actions.rejectPhone(); else actions.endPhone(); }
     return;
   }
+  if (ui.find) {
+    if (e.key === "Escape") actions.findCancel();
+    return;
+  }
   if (ui.join || ui.add) {
     if (e.key === "Enter") { e.preventDefault(); return; }
     if (e.key === "Escape") {
@@ -1135,3 +1256,4 @@ document.addEventListener("keydown", (e) => {
 refresh(true);
 setInterval(refresh, 1000);
 setInterval(pollAround, 1000);
+setInterval(pollFar, 700);

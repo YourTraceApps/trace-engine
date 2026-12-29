@@ -44,6 +44,8 @@ MainActor.assumeIsolated {
             .background(Color(nsColor: .windowBackgroundColor))
     }
     render(menu(on), "menu-on")
+    var gone = on; gone.moved = [.init(key: "a", name: "Firefox", computer: "Mac mini", icon: nil), .init(key: "b", name: "Obsidian", computer: "Home server", icon: nil)]
+    render(menu(gone), "menu-moved")
     render(menu(on, open: true), "menu-models-open")
     render(menu(empty), "menu-empty")
     var fresh = down; fresh.usesAI = false; fresh.apps = []; fresh.pendingCount = 0
@@ -166,9 +168,13 @@ MainActor.assumeIsolated {
                         places: [.init(id: "b", name: "Mac mini", running: 0, done: 96), .init(id: "c", name: "Studio PC", running: 0, done: 144)])]
     let today = Calendar.current.startOfDay(for: now)
     let week = [14, 22, 9, 31, 18, 6, 31].enumerated().map { i, n in
-        ActivityHistory.Bar(at: Calendar.current.date(byAdding: .day, value: i - 6, to: today)!, answers: n, jobs: [0, 1, 0, 0, 1, 0, 2][i]) }
+        ActivityHistory.Bar(at: Calendar.current.date(byAdding: .day, value: i - 6, to: today)!, answers: n, jobs: [0, 1, 0, 0, 1, 0, 2][i], uses: [2, 0, 3, 1, 4, 2, 5][i]) }
+    let uses = [AppUse(id: 4, kind: .app, app: "Google Chrome", computer: "Studio PC", began: now.addingTimeInterval(-9000), ended: now.addingTimeInterval(-1500)),
+                AppUse(id: 3, kind: .storage, app: "", computer: "Mac mini", began: now.addingTimeInterval(-9600)),
+                AppUse(id: 2, kind: .added, app: "Google Chrome", computer: "Studio PC", began: now.addingTimeInterval(-9900)),
+                AppUse(id: 1, kind: .app, app: "Obsidian", computer: "Mac mini", began: now.addingTimeInterval(-90000), ended: now.addingTimeInterval(-89970))]
     func looked(_ jobs: [Job]) -> ActivityHistory {
-        .init(apps: ["Code Helper", "Photo Library", "Study Notes"], answers: answers, jobs: jobs, bars: week, total: 131, jobCount: jobs.count)
+        .init(apps: ["Code Helper", "Photo Library", "Study Notes"], answers: answers, jobs: jobs, bars: week, total: 131, jobCount: jobs.count, uses: uses, useCount: uses.count)
     }
     let asked = [
         RecentRequest(id: 6, app: "Study Notes", at: now, model: "default", question: "Turn these lecture notes into ten practice questions, with short answers.", by: "Mac mini"),
@@ -221,11 +227,20 @@ MainActor.assumeIsolated {
         product(activityPreview(looked(big + finished), home), "product-activity" + end, title: "Activity", size: NSSize(width: 580, height: 560), dark: dark)
         product(ModelsView(content: fleet, actions: actions), "product-models" + end, title: "AI Models", size: NSSize(width: 580, height: 560), dark: dark)
     }
+    if ProcessInfo.processInfo.environment["TRACE_ENGINE_STATE"] != nil { renderForm(appsNow(), "apps-now", size: NSSize(width: 580, height: 1500)) }
+    renderForm(serverPreview(step: "Installing it there…"), "server-adding", size: NSSize(width: 400, height: 240))
+    renderForm(serverPreview(end: (false, "That server wants a password. Give it your key once in a terminal, then try again:\n  ssh-copy-id you@home-server")), "server-refused", size: NSSize(width: 400, height: 260))
+    renderForm(findPreview("WhatsApp"), "apps-find", size: NSSize(width: 500, height: 440))
+    renderForm(appsPreview(), "apps", size: NSSize(width: 580, height: 720))
     renderForm(computersPreview(alone, near), "computers-alone", size: NSSize(width: 580, height: 620))
     renderForm(computersPreview(group, near, jobs: jobs), "computers-group", size: NSSize(width: 580, height: 1100))
     renderForm(SetupView(content: SetupContent(step: .computers, mac: mac, ollama: .ready, recommended: rec, installed: [], selected: nil, download: .idle),
                          actions: SetupActions(next: {}, getOllama: {}, openOllama: {}, select: { _ in }, chooseUse: { _ in }, downloadLink: { _ in }, download: {}, cancelDownload: {}, finish: {}),
                          computersView: setupComputersPreview(alone, near)), "setup-2-computers", size: NSSize(width: 560, height: 580))
+    var moving = SetupContent(step: .apps, mac: mac, ollama: .ready, recommended: rec, installed: [], selected: nil, download: .idle)
+    moving.hasComputers = true
+    renderForm(SetupView(content: moving, actions: SetupActions(next: {}, getOllama: {}, openOllama: {}, select: { _ in }, chooseUse: { _ in }, downloadLink: { _ in }, download: {}, cancelDownload: {}, finish: {}),
+                         appsView: setupAppsPreview(group)), "setup-3-apps", size: NSSize(width: 560, height: 580))
     for (step, name) in [(SetupContent.Step.welcome, "setup-1-welcome"), (.ollama, "setup-3-engine"), (.model, "setup-4-model"), (.ready, "setup-5-ready")] {
         renderForm(setup(step, ollama: step == .ollama ? .notInstalled : .ready), name, size: NSSize(width: 560, height: 580))
     }
