@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -35,7 +36,8 @@ type wakes struct {
 	mu    sync.Mutex
 	saved map[string][]string  // cards by member ID
 	began map[string]time.Time // the last wake by member ID
-	asked map[string]bool      // looked up on the network this run
+	asked map[string]time.Time // last looked up on the network
+	last  map[string]Status    // what each member last said, kept between runs
 }
 
 func wakeKey(id string) string { return "wake." + id }
@@ -76,12 +78,6 @@ func validCards(in []string) []string {
 	return out
 }
 
-func (n *Node) cards(id string) []string {
-	n.wk.mu.Lock()
-	defer n.wk.mu.Unlock()
-	return n.cardsLocked(id)
-}
-
 func (n *Node) cardsLocked(id string) []string {
 	if c, ok := n.wk.saved[id]; ok {
 		return c
@@ -106,17 +102,67 @@ func (n *Node) keepCards(id string, said []string) {
 	delete(n.wk.began, id) // it is awake
 	have := n.cardsLocked(id)
 	if len(said) == 0 {
-		if len(have) == 0 && !n.wk.asked[id] {
-			if n.wk.asked == nil {
-				n.wk.asked = map[string]bool{}
-			}
-			n.wk.asked[id] = true
-			go n.findCard(id)
+		if len(have) == 0 {
+			n.lookUpLocked(id)
 		}
 		return
 	}
 	if !slices.Equal(have, said) {
 		n.saveCardsLocked(id, said)
+	}
+}
+
+// lookUpLocked starts findCard, now and then. A sleeping computer's card
+// often still answers this system, so it works for those too.
+func (n *Node) lookUpLocked(id string) {
+	if time.Since(n.wk.asked[id]) < 20*time.Second {
+		return
+	}
+	if n.wk.asked == nil {
+		n.wk.asked = map[string]time.Time{}
+	}
+	n.wk.asked[id] = time.Now()
+	go n.findCard(id)
+}
+
+func lastKey(id string) string { return "last." + id }
+
+// lastSaid is what member id brought when it was last heard from, so one
+// that is asleep is still shown, and woken for its models, after this
+// computer restarts.
+func (n *Node) lastSaid(id string) Status {
+	n.wk.mu.Lock()
+	defer n.wk.mu.Unlock()
+	return n.lastLocked(id)
+}
+
+func (n *Node) lastLocked(id string) Status {
+	if s, ok := n.wk.last[id]; ok {
+		return s
+	}
+	var s Status
+	if v, err := n.st.Setting(lastKey(id)); err == nil && v != "" {
+		_ = json.Unmarshal([]byte(v), &s)
+	}
+	if n.wk.last == nil {
+		n.wk.last = map[string]Status{}
+	}
+	n.wk.last[id] = s
+	return s
+}
+
+func (n *Node) keepLast(id string, st Status) {
+	s := Status{ID: id, Name: st.Name, Models: st.Models, MemoryGB: st.MemoryGB, Cores: st.Cores, GPU: st.GPU,
+		System: st.System, Graphics: st.Graphics, GraphicsGB: st.GraphicsGB, GPUCores: st.GPUCores,
+		FreeDiskGB: math.Round(st.FreeDiskGB/10) * 10} // so small changes aren't written each time
+	b, err := json.Marshal(s)
+	if err != nil {
+		return
+	}
+	n.wk.mu.Lock()
+	defer n.wk.mu.Unlock()
+	if old, _ := json.Marshal(n.lastLocked(id)); !bytes.Equal(old, b) && n.st.SetSetting(lastKey(id), string(b)) == nil {
+		n.wk.last[id] = s
 	}
 }
 
@@ -185,7 +231,15 @@ func (n *Node) Waking(id string) string {
 }
 
 // CanWake reports whether this computer knows how to wake member id.
-func (n *Node) CanWake(id string) bool { return len(n.cards(id)) > 0 }
+func (n *Node) CanWake(id string) bool {
+	n.wk.mu.Lock()
+	defer n.wk.mu.Unlock()
+	if len(n.cardsLocked(id)) > 0 {
+		return true
+	}
+	n.lookUpLocked(id)
+	return false
+}
 
 // Wake starts waking member m, and reports false when this computer has
 // never learned how.

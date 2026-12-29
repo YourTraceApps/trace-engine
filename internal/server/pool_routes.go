@@ -6,10 +6,12 @@ import (
 	"math"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"aigate/internal/brand"
 	"aigate/internal/pool"
 	"aigate/internal/presence"
 	"aigate/internal/rules"
@@ -44,8 +46,11 @@ type poolStatusView struct {
 	Away bool `json:"away"`
 	// CanWake is whether this computer knows how to wake it, and Waking how
 	// that is going: "", "waking" or "failed".
-	CanWake  bool     `json:"can_wake"`
-	Waking   string   `json:"waking"`
+	CanWake bool   `json:"can_wake"`
+	Waking  string `json:"waking"`
+	// Version says how its Trace Engine compares with this one: "older",
+	// "newer", or "" when they do the same things.
+	Version  string   `json:"version"`
 	Busy     int      `json:"busy"`
 	Models   []string `json:"models"`
 	MemoryGB float64  `json:"memory_gb"`
@@ -96,6 +101,37 @@ func statusView(ms pool.MemberStatus) *poolStatusView {
 		v.Fetching = &fetchingView{Model: f.Model, Percent: math.Max(0, math.Min(100, math.Round(f.Percent)))}
 	}
 	return v
+}
+
+// versionNote compares a member's Trace Engine with this one. Versions that
+// differ only in their last number do the same things. 0.4.0 didn't say its
+// version, but says how to wake it; the ones before said neither.
+func versionNote(s pool.Status, mine string) string {
+	part := func(v string) (n int, ok bool) {
+		f := strings.Split(v, ".")
+		if len(f) != 3 {
+			return 0, false
+		}
+		a, err1 := strconv.Atoi(f[0])
+		b, err2 := strconv.Atoi(f[1])
+		return a*10000 + b, err1 == nil && err2 == nil && a >= 0 && b >= 0 && b < 10000
+	}
+	v := s.Version
+	if v == "" {
+		v = "0.3.0"
+		if len(s.Wake) > 0 {
+			v = "0.4.0"
+		}
+	}
+	theirs, ok1 := part(v)
+	ours, ok2 := part(mine)
+	switch {
+	case !ok1 || !ok2 || theirs == ours:
+		return ""
+	case theirs < ours:
+		return "older"
+	}
+	return "newer"
 }
 
 // whyCode is a member's reason, passed on only when it is one of the known
@@ -211,6 +247,8 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 				AddedAt: m.AddedAt, Status: statusView(x)})
 			if v := members[len(members)-1].Status; v.Away {
 				v.CanWake, v.Waking = n.CanWake(m.ID), n.Waking(m.ID)
+			} else {
+				v.Version = versionNote(x.Status, brand.Version)
 			}
 		}
 		var last, fallback any

@@ -382,6 +382,8 @@ public struct PoolState: Decodable, Sendable, Equatable {
         /// is going ("", "waking" or "failed").
         public var canWake = false
         public var waking = ""
+        /// Its Trace Engine next to this one: "older", "newer" or "".
+        public var version = ""
         public let busy: Int
         public let models: [String]
         public let memoryGB: Double
@@ -418,7 +420,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
             self.why = why; self.sharing = sharing; self.fetching = fetching; self.hardware = hardware
         }
         enum CodingKeys: String, CodingKey { 
-            case canWake = "can_wake", waking
+            case canWake = "can_wake", waking, version
             case away, busy, models, gpu, why, sharing, fetching, hardware, cores, graphics, memoryGB = "memory_gb",
                  graphicsGB = "graphics_gb", gpuCores = "gpu_cores", freeDiskGB = "free_disk_gb"
         }
@@ -463,6 +465,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
             away = try c.decodeIfPresent(Bool.self, forKey: .away) ?? false
             canWake = try c.decodeIfPresent(Bool.self, forKey: .canWake) ?? false
             waking = try c.decodeIfPresent(String.self, forKey: .waking) ?? ""
+            version = try c.decodeIfPresent(String.self, forKey: .version) ?? ""
             busy = try c.decodeIfPresent(Int.self, forKey: .busy) ?? 0
             models = try c.decodeIfPresent([String].self, forKey: .models) ?? []
             memoryGB = try c.decodeIfPresent(Double.self, forKey: .memoryGB) ?? 0

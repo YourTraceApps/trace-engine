@@ -644,6 +644,12 @@ struct ComputersTab: View {
     }
 
     @ViewBuilder private var notes: some View {
+        ForEach((computers.pool?.members ?? []).filter { $0.status?.away == false && $0.status?.version.isEmpty == false }) { m in
+            Text(m.status?.version == "older"
+                 ? "\(m.name) has an older Trace Engine. What both versions can do still works. Update it there for the rest."
+                 : "\(m.name) has a newer Trace Engine. What both versions can do still works. Update this Mac for the rest.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
         if let line = computers.pool?.lastAnswerLine(thisComputer: "This Mac") {
             Text(line).font(.caption).foregroundStyle(.secondary)
         }

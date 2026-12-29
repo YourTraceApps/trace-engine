@@ -133,6 +133,29 @@ Start with the first one. The rest are changes you can make at any time.
 | AI on your strongest computer, for all of them | Download the model there, and choose it on the others in **Settings › AI Models**. |
 | Your own apps to use it | Add the Connect Trace button, below. |
 
+## Which versions work together
+
+Your computers don't all need the same version. What both of them can do works,
+and nothing has to be connected or approved again after an update. Find your
+version along the top to see what that computer can do with your others:
+
+| Between your computers | 0.3.0 | 0.4.0 | 0.4.1 |
+|---|:-:|:-:|:-:|
+| Connect, and stay connected after an update | ✓ | ✓ | ✓ |
+| Use each other's AI models | ✓ | ✓ | ✓ |
+| Run jobs together | ✓ | ✓ | ✓ |
+| Use its apps from another computer | | ✓ | ✓ |
+| Keep files on it | | ✓ | ✓ |
+| Stays awake while it shares | | ✓ | ✓ |
+| Wake it from a computer with 0.4.0 or later | ✓ | ✓ | ✓ |
+
+To run one big AI model on several computers, have 0.4.0 or later on all of
+them. Waking also depends on the computer allowing it over the network.
+
+The Mac app offers updates itself. On Windows and Linux, download the new
+version and install it over the old one. **Settings › Computers** says when one
+of your computers has an older version.
+
 ## Connect an app
 
 An app shows a short code, Trace Engine shows the same one, and you approve
