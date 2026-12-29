@@ -636,6 +636,7 @@ public struct ModelsView: View {
     private var inUseNote: String {
         let note = content.recommended.first(where: { $0.name == inUseName })?.note
         if let c = content.elsewhere.first(where: { $0.models.contains(inUseName) }) { return "On \(c.computer)." }
+        if content.elsewhereInUse == inUseName, !inUseName.isEmpty { return "On a computer that is away. It is woken when an app asks, or another model answers." }
         if inUseName.isEmpty { return "Download one below, or add an online service." }
         return note.map { "On this Mac. \($0)" } ?? "On this Mac."
     }
