@@ -104,6 +104,7 @@ async function post(p: number, path: string, body: Record<string, string>): Prom
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      redirect: "error", // the request never leaves this computer
       signal: AbortSignal.timeout(30_000),
     });
     return [res.status, await res.json().catch(() => ({}))];
