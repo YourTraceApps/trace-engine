@@ -14,7 +14,7 @@
 
 </div>
 
-![Four computers connected in Trace Engine, sharing a job of 2,400 photos](docs/images/hero.png)
+![Four computers connected in Trace Engine. Blender and Xcode run on the Mac mini, and Firefox on the home server, each used from this Mac](docs/images/hero.png)
 
 <sub>The app's own screens, with example computers.</sub>
 
@@ -87,6 +87,8 @@ On a Mac that runs apps for the others, turn on **Let my other computers use
 this Mac's apps** there first. Another computer sees and controls only the app
 it opened.
 
+![Apps: Blender and Xcode on a Mac mini, Firefox, LibreOffice and Obsidian on a home server, all opened from this Mac](docs/images/apps.png)
+
 ### Keep files on another computer
 
 Each computer can offer one folder, and the others open it like a drive: in the
@@ -145,18 +147,19 @@ and the same steps in Python and TypeScript.
 
 ## Run a job
 
-Apps you allow can share big jobs between your computers. You can too, from the
-command line, with a program of your own built for WebAssembly or the photo
-shrinker that comes with Trace Engine:
+Have thousands of files to work through? Give Trace Engine a program and a
+folder, and every free computer takes some: search years of papers, clean up
+data, or check a pile of logs. The program is your own, built for WebAssembly,
+so one build runs on every computer. Apps you allow can do the same.
 
 ```sh
-trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
+trace-engine run search.wasm --each papers/*.txt --out found   # Linux server
 ```
 
 **Settings › Activity** shows which computer did what, today or as far back as
 you like.
 
-![Activity: a week of answers and jobs, a job of 2,400 photos shared between four computers](docs/images/activity.png)
+![Activity: a week of apps used on other computers, answers and jobs](docs/images/activity.png)
 
 [More about jobs](docs/jobs.md)
 

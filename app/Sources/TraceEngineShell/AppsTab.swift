@@ -287,6 +287,28 @@ public func findPreview(_ typed: String) -> some View {
 @MainActor
 public func appsPreview() -> some View { AppsTab(apps: sampleApps()) }
 
+/// The Apps tab for the product pictures: apps spread over three computers.
+@MainActor
+public func appsProductPreview() -> some View {
+    let c = AppsController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))), folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent")))
+    let names = ["": "This Mac", "b": "Mac mini", "e": "Home server"]
+    func app(_ name: String, _ path: String, _ ids: [String], _ id: String, web: Bool = false) -> EveryApp {
+        EveryApp(id: name.lowercased(), name: name, icon: NSWorkspace.shared.icon(forFile: path).tiffRepresentation, places: ids.map { .init(id: $0, computer: names[$0]!, app: $0.isEmpty ? id : "x") }, web: web)
+    }
+    let list = [app("Blender", "/Applications/Blender.app", ["", "b"], "org.blenderfoundation.blender"),
+                app("Firefox", "/Applications/Firefox.app", ["", "e"], "org.mozilla.firefox", web: true),
+                app("LibreOffice", "/Applications/LibreOffice.app", ["", "e"], "org.libreoffice.script"),
+                app("Obsidian", "/Applications/Obsidian.app", ["", "e"], "md.obsidian"),
+                app("Xcode", "/Applications/Xcode.app", ["", "b"], "com.apple.dt.Xcode"),
+                app("Calendar", "/System/Applications/Calendar.app", ["", "b"], "com.apple.iCal"),
+                app("Notes", "/System/Applications/Notes.app", ["", "b"], "com.apple.Notes")]
+    func rule(_ on: String, _ name: String) -> AppRule { AppRule(computer: on, computerName: names[on]!, app: "x", name: name, local: "x.") }
+    c.showSample(list, [.init(id: "b", name: "Mac mini"), .init(id: "e", name: "Home server", system: "linux/amd64")],
+                 rules: ["blender": rule("b", "Blender"), "firefox": rule("e", "Firefox"), "xcode": rule("b", "Xcode"), "libreoffice": rule("e", "LibreOffice"), "obsidian": rule("e", "Obsidian")],
+                 running: ["blender": true, "firefox": true, "xcode": true], memory: ["com.apple.iCal": 210_000_000, "com.apple.Notes": 340_000_000], shares: false, sizes: [:])
+    return AppsTab(apps: c)
+}
+
 @MainActor
 func sampleApps() -> AppsController {
     let c = AppsController(client: AdminClient(folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent"))), folder: StateFolder(url: URL(fileURLWithPath: "/nonexistent")))

@@ -150,7 +150,7 @@ MainActor.assumeIsolated {
     renderForm(ModelsView(content: models, actions: actions), "models-online", size: NSSize(width: 580, height: 900))
     renderForm(OnlineEditView(online: models.online[1], offers: { _ in ["gpt-5.5", "gpt-5.5-mini", "gpt-5", "gpt-4.1", "o4"] },
                               save: { _, _ in nil }, done: {}), "online-edit", size: NSSize(width: 460, height: 560))
-    let samples = [app("Study Notes", minutesAgo: 1), app("Photo Library", minutesAgo: 0), app("Code Helper", minutesAgo: 4)]
+    let samples = [app("Study Notes", minutesAgo: 1), app("Paper Search", minutesAgo: 0), app("Code Helper", minutesAgo: 4)]
     let answers = [AppActivity(app: "Study Notes", at: now, where: [.init(name: "Mac mini", done: 34), .init(name: "Studio PC", done: 12)]),
                    AppActivity(app: "Code Helper", at: now.addingTimeInterval(-240), where: [.init(name: "Studio PC", done: 58), .init(name: "Mac mini", done: 21), .init(name: "This computer", done: 6)])]
     let alone = PoolState(selfComputer: .init(id: "a", name: "MacBook Air", hardware: "32 GB of memory · Apple M4", memoryGB: 32, cores: 10, graphics: "Apple M4", gpuCores: 10, freeDiskGB: 312),
@@ -159,7 +159,7 @@ MainActor.assumeIsolated {
         .init(id: "b", name: "Mac mini", status: .init(away: false, busy: 0, memoryGB: 24, sharing: true, hardware: "24 GB of memory · Apple M4 Pro", cores: 12, graphics: "Apple M4 Pro", gpuCores: 16, freeDiskGB: 1640)),
         .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 1, memoryGB: 32, sharing: true, cores: 16, graphics: "GeForce RTX 3060", graphicsGB: 12, freeDiskGB: 820)),
     ], join: .init(), jobs: true)
-    let jobs = [Job(id: "1", app: "Photo Library", name: "Holiday photos", state: "running", pieces: 1200, done: 812, secondsLeft: 48,
+    let jobs = [Job(id: "1", app: "Paper Search", name: "1,200 papers", state: "running", pieces: 1200, done: 812, secondsLeft: 48,
                     computers: ["Mac mini", "Studio PC", "This Mac"],
                     places: [.init(id: "b", name: "Mac mini", running: 6, done: 318), .init(id: "c", name: "Studio PC", running: 8, done: 402),
                              .init(id: "", name: "MacBook Air", running: 4, done: 92)])]
@@ -169,12 +169,12 @@ MainActor.assumeIsolated {
     let today = Calendar.current.startOfDay(for: now)
     let week = [14, 22, 9, 31, 18, 6, 31].enumerated().map { i, n in
         ActivityHistory.Bar(at: Calendar.current.date(byAdding: .day, value: i - 6, to: today)!, answers: n, jobs: [0, 1, 0, 0, 1, 0, 2][i], uses: [2, 0, 3, 1, 4, 2, 5][i]) }
-    let uses = [AppUse(id: 4, kind: .app, app: "Google Chrome", computer: "Studio PC", began: now.addingTimeInterval(-9000), ended: now.addingTimeInterval(-1500)),
+    let uses = [AppUse(id: 4, kind: .app, app: "Firefox", computer: "Home server", began: now.addingTimeInterval(-9000), ended: now.addingTimeInterval(-1500)),
                 AppUse(id: 3, kind: .storage, app: "", computer: "Mac mini", began: now.addingTimeInterval(-9600)),
-                AppUse(id: 2, kind: .added, app: "Google Chrome", computer: "Studio PC", began: now.addingTimeInterval(-9900)),
-                AppUse(id: 1, kind: .app, app: "Obsidian", computer: "Mac mini", began: now.addingTimeInterval(-90000), ended: now.addingTimeInterval(-89970))]
+                AppUse(id: 2, kind: .added, app: "Firefox", computer: "Home server", began: now.addingTimeInterval(-9900)),
+                AppUse(id: 1, kind: .app, app: "Blender", computer: "Mac mini", began: now.addingTimeInterval(-90000), ended: now.addingTimeInterval(-89970))]
     func looked(_ jobs: [Job]) -> ActivityHistory {
-        .init(apps: ["Code Helper", "Photo Library", "Study Notes"], answers: answers, jobs: jobs, bars: week, total: 131, jobCount: jobs.count, uses: uses, useCount: uses.count)
+        .init(apps: ["Code Helper", "Paper Search", "Study Notes"], answers: answers, jobs: jobs, bars: week, total: 131, jobCount: jobs.count, uses: uses, useCount: uses.count)
     }
     let asked = [
         RecentRequest(id: 6, app: "Study Notes", at: now, model: "default", question: "Turn these lecture notes into ten practice questions, with short answers.", by: "Mac mini"),
@@ -202,7 +202,9 @@ MainActor.assumeIsolated {
         w.title = title
         w.contentView = host
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-        guard let frame = host.superview, let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+        guard let frame = host.superview, let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(frame.bounds.width) * 2, pixelsHigh: Int(frame.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                                                      hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = frame.bounds.size  // twice the pixels, whatever screen it is drawn on
         frame.cacheDisplay(in: frame.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name + ".png"))
         print("wrote \(name).png")
@@ -212,7 +214,7 @@ MainActor.assumeIsolated {
         .init(id: "c", name: "Studio PC", status: .init(away: false, busy: 0, memoryGB: 64, sharing: true, cores: 16, graphics: "GeForce RTX 4070", graphicsGB: 12, freeDiskGB: 820)),
         .init(id: "e", name: "Home server", status: .init(away: false, busy: 1, memoryGB: 128, sharing: true, cores: 32, graphics: "Radeon RX 7900 XTX", graphicsGB: 24, freeDiskGB: 7300)),
     ], join: .init(), jobs: true)
-    let big = [Job(id: "9", app: "Photo Library", name: "2,400 holiday photos", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
+    let big = [Job(id: "9", app: "Study Notes", name: "Search 2,400 papers", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
         .init(id: "e", name: "Home server", running: 0, done: 702), .init(id: "b", name: "Mac mini", running: 6, done: 318),
         .init(id: "c", name: "Studio PC", running: 8, done: 428), .init(id: "", name: "MacBook Air", running: 4, done: 64)])]
     var fleet = spread
@@ -225,6 +227,7 @@ MainActor.assumeIsolated {
         let end = dark ? "-dark" : ""
         product(computersPreview(home, near, jobs: big), "product-computers" + end, title: "Computers", size: NSSize(width: 580, height: 560), dark: dark)
         product(activityPreview(looked(big + finished), home), "product-activity" + end, title: "Activity", size: NSSize(width: 580, height: 560), dark: dark)
+        product(appsProductPreview(), "product-apps" + end, title: "Apps", size: NSSize(width: 580, height: 560), dark: dark)
         product(ModelsView(content: fleet, actions: actions), "product-models" + end, title: "AI Models", size: NSSize(width: 580, height: 560), dark: dark)
     }
     if ProcessInfo.processInfo.environment["TRACE_ENGINE_STATE"] != nil { renderForm(appsNow(), "apps-now", size: NSSize(width: 580, height: 1500)) }
