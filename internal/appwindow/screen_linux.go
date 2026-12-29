@@ -62,6 +62,20 @@ type screen struct {
 	kb     *keyboard
 	clip   *clipboard
 	sx, sy float64 // scrolling not yet given to the app
+
+	mic     *speaker // where the person's microphone is heard
+	records bool     // an app is recording it
+
+	// The person uses the app from any other on their computer: what it
+	// pastes into the window in front belongs there.
+	anywhere bool
+	copied   string // what the app copied last, and when
+	copiedAt time.Time
+	pastedAt time.Time
+
+	talking sync.Mutex // the shortcut, one press at a time
+	began   bool       // this press began a recording, and when
+	beganAt time.Time
 }
 
 type win struct {
@@ -71,7 +85,7 @@ type win struct {
 	title string
 }
 
-func newScreen(base string, a desktopApp, w, h, scale float64) (_ *screen, err error) {
+func newScreen(base string, a desktopApp, w, h, scale float64, anywhere bool) (_ *screen, err error) {
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		return nil, err
 	}
@@ -95,6 +109,9 @@ func newScreen(base string, a desktopApp, w, h, scale float64) (_ *screen, err e
 	}
 	go s.events()
 	s.startSound()
+	if anywhere { // the first words count, and usually come two seconds late
+		s.env = append(s.env, "PULSE_LATENCY_MSEC=40")
+	}
 	if err = s.startApp(); err != nil {
 		return nil, err
 	}
@@ -199,7 +216,9 @@ func (s *screen) manage() error {
 	}
 	var err error
 	if s.clip, err = newClipboard(s.x, func(t string) {
-		if s.l != nil {
+		if s.anywhere {
+			s.keep(t)
+		} else if s.l != nil {
 			go s.l.SendValue("copied", t)
 		}
 	}); err != nil {
@@ -357,6 +376,13 @@ func (s *screen) join(l *Link) {
 		s.hush()
 	}
 	s.hush = s.listen(l.SendSound)
+	l.Sound = nil
+	if m := s.mic; m != nil {
+		l.Sound = m.play
+		if s.records {
+			go l.SendValue("microphone", true)
+		}
+	}
 	if s.sized {
 		s.showLocked()
 	}
@@ -592,6 +618,8 @@ func (s *screen) event(e xgb.Event) {
 		s.gone(e.Window)
 	case xproto.DestroyNotifyEvent:
 		s.gone(e.Window)
+	case xproto.KeyPressEvent: // only the grabbed key comes here
+		s.pasted()
 	case xproto.PropertyNotifyEvent:
 		if e.Atom == s.atom("_NET_WM_NAME") || e.Atom == xproto.AtomWmName {
 			for _, x := range s.wins {

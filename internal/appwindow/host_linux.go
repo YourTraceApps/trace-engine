@@ -61,6 +61,18 @@ func (h *Host) Serve(c net.Conn) {
 	defer l.Close()
 	w, ht, scale := 1000.0, 700.0, 1.0
 	var s *screen
+	var anywhere bool // said before opening
+	type press struct {
+		s    *screen
+		down bool
+	}
+	talks := make(chan press, 16) // in order, and never holding up the rest
+	defer close(talks)
+	go func() {
+		for p := range talks {
+			p.s.talk(p.down)
+		}
+	}()
 	var b *bringing
 	defer func() {
 		b.drop()
@@ -96,13 +108,26 @@ func (h *Host) Serve(c net.Conn) {
 				s.leave(l)
 				s = nil
 			}
-			next, why := h.open(a.BundleID, w, ht, scale)
+			next, why := h.open(a.BundleID, w, ht, scale, anywhere)
 			if why != "" {
 				_ = l.SendValue("problem", why)
 				continue
 			}
 			s = next
 			s.join(l)
+			if anywhere {
+				s.useAnywhere()
+			}
+		case "anywhere":
+			anywhere = true
+		case "talk":
+			var down bool
+			if s != nil && m.Value(&down) {
+				select {
+				case talks <- press{s, down}:
+				default: // it isn't answering
+				}
+			}
 		case "bring": // the person's own logins, for a browser here
 			var why string
 			if b == nil {
@@ -151,7 +176,7 @@ func (h *Host) Serve(c net.Conn) {
 	}
 }
 
-func (h *Host) open(id string, w, ht, scale float64) (*screen, string) {
+func (h *Host) open(id string, w, ht, scale float64, anywhere bool) (*screen, string) {
 	if imageLink(id) {
 		id = imageID(id)
 	}
@@ -178,7 +203,7 @@ func (h *Host) open(id string, w, ht, scale float64) (*screen, string) {
 		if a.ID != id {
 			continue
 		}
-		s, err := newScreen(h.dir, withProfile(a), w, ht, scale)
+		s, err := newScreen(h.dir, withProfile(a), w, ht, scale, anywhere)
 		if err != nil {
 			return nil, "The other computer couldn't open " + a.Name + ": " + err.Error()
 		}

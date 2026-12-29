@@ -18,7 +18,14 @@ struct EveryApp: Identifiable {
 
 /// The person's choice that an app runs on another computer. It has all it
 /// takes to open the app, so it works before any computer has been asked.
-struct AppRule: Codable, Equatable { var computer: String, computerName: String, app: String, name: String, local: String? }
+struct AppRule: Codable, Equatable { var computer: String, computerName: String, app: String, name: String, local: String?
+    /// Whether it may hear this Mac's microphone. Nil until it has asked.
+    var hears: Bool? = nil
+    /// False when the person doesn't want its shortcut to work here.
+    var anywhere: Bool? = nil
+    /// The shortcut the person picked for it.
+    var keys: Combination? = nil
+}
 
 /// The person's choice that links they click open in a browser that runs on
 /// another computer. `before` is the browser macOS used until then.
@@ -89,6 +96,12 @@ final class AppsController {
     }
 
     func start() {
+        arm()
+        Task { // ready before its shortcut is first pressed
+            for _ in 0..<20 where engine == nil { try? await Task.sleep(for: .seconds(1)) }
+            try? await Task.sleep(for: .seconds(2))
+            for (key, r) in rules where usedAnywhere(key) && sessions[key] == nil { show(key, r, icon: nil, quietly: true) }
+        }
         for r in rules.values { // held by a run that ended too soon
             for a in r.local.map(NSRunningApplication.runningApplications(withBundleIdentifier:)) ?? [] where a.processIdentifier > 0 { kill(a.processIdentifier, SIGCONT) }
         }
@@ -207,6 +220,7 @@ final class AppsController {
     /// How much memory the apps open on this Mac use, their helpers included.
     func weigh() {
         guard !sample else { return }
+        if Typist.allowed != couldType { couldType.toggle(); arm() } // the fn key needs it
         matchBrowser()
         let open: [(String, String)] = NSWorkspace.shared.runningApplications.compactMap { a in
             guard let id = a.bundleIdentifier, let path = a.bundleURL?.path, a.activationPolicy == .regular else { return nil }
@@ -361,12 +375,92 @@ final class AppsController {
         rules[a.id] = p.id.isEmpty ? nil : AppRule(computer: p.id, computerName: p.computer, app: p.app, name: a.name, local: a.here?.app)
         guard !sample else { return }
         sessions[a.id]?.quit() // one still open on the computer it was on
-        weigh()
-        do { try JSONEncoder().encode(rules).write(to: rulesFile, options: .atomic) } catch { problem = "That choice couldn’t be saved." }
+        weigh(); keepRules(); arm()
+        if let r = rules[a.id], usedAnywhere(a.id) { show(a.id, r, icon: a.icon, instead: a.here.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0.app).first }) }
         // Links follow the browser macOS uses: away with it, and back.
         guard a.web, let here = a.here?.app else { return }
         if !p.id.isEmpty, !opensLinks(a), Self.browser() == here { setOpensLinks(a, true) }
         if p.id.isEmpty, opensLinks(a) { setOpensLinks(a, false) }
+    }
+
+    private func keepRules() {
+        do { try JSONEncoder().encode(rules).write(to: rulesFile, options: .atomic) } catch { problem = "That choice couldn’t be saved." }
+    }
+
+    // MARK: Apps used from any other
+
+    @ObservationIgnored private var shortcuts: [String: Shortcut] = [:]
+    /// When each one was last asked for something. Only then may it type.
+    @ObservationIgnored private var asked: [String: ContinuousClock.Instant] = [:]
+    @ObservationIgnored private var asking: Set<String> = []
+    @ObservationIgnored private var armed: [String: String] = [:]
+
+    /// Whether the app can be used from any other, and whether it is.
+    func canUseAnywhere(_ key: String) -> Bool { AppCatalog.anywhere[key] != nil && rules[key].map { !$0.app.hasPrefix(AppCatalog.web) } == true }
+    func usedAnywhere(_ key: String) -> Bool { canUseAnywhere(key) && rules[key]?.anywhere != false }
+    func useAnywhere(_ key: String, _ on: Bool) { rules[key]?.anywhere = on; keepRules(); sessions[key]?.quit(); arm() }
+    func hears(_ key: String) -> Bool { rules[key]?.hears == true }
+    func setHears(_ key: String, _ on: Bool) { rules[key]?.hears = on; keepRules() }
+    /// The combination to press on this Mac, in words.
+    func shortcut(_ key: String) -> String { combination(key)?.words ?? "" }
+    private func combination(_ key: String) -> Combination? {
+        if let k = rules[key]?.keys, !k.isFn || Typist.allowed { return k }
+        return AppCatalog.anywhere[key].map { Combination.chosen(in: $0.settings) }
+    }
+    func setShortcut(_ key: String, _ c: Combination) { rules[key]?.keys = c; keepRules() }
+    /// While the person picks one, none of them acts.
+    func picking(_ on: Bool) {
+        if on { shortcuts.values.forEach { $0.stop() }; shortcuts = [:] } else { arm() }
+    }
+    let pill = Pill()
+    /// Pressed while it was still opening: it begins as soon as it has.
+    @ObservationIgnored private var early: Set<String> = []
+
+    private func pressed(_ key: String, _ down: Bool) {
+        guard let r = rules[key] else { return }
+        asked[key] = .now
+        if let s = sessions[key] as? AppSession, running[key] == true { return s.talk(down) }
+        guard down else { return }
+        early.insert(key); pill.show(.opening, r.name, for: .seconds(60))
+        if sessions[key] == nil { show(key, r, icon: icon(key), quietly: true) }
+    }
+
+    /// Takes the shortcuts of the apps used this way.
+    @ObservationIgnored private var couldType = Typist.allowed
+    private func arm() {
+        guard !sample else { return }
+        for key in shortcuts.keys where !usedAnywhere(key) || armed[key] != shortcut(key) { shortcuts.removeValue(forKey: key)?.stop() }
+        for (key, r) in rules where usedAnywhere(key) && shortcuts[key] == nil {
+            guard let c = combination(key) else { continue }
+            armed[key] = c.words
+            shortcuts[key] = Shortcut(key: c.key, modifiers: c.modifiers) { [weak self] down in self?.pressed(key, down) }
+            if shortcuts[key] == nil { problem = "Another app on this Mac uses \(c.words). Quit \(r.name) on this Mac, or that app, and open \(r.name) again." }
+        }
+    }
+
+    /// Asks once for each app.
+    private func mayHear(_ key: String) async -> Bool {
+        guard let r = rules[key] else { return false }
+        if let h = r.hears { return h }
+        guard asking.insert(key).inserted else { return false }
+        defer { asking.remove(key) }
+        let a = NSAlert()
+        a.messageText = "Let \(r.name) hear this Mac’s microphone?"
+        a.informativeText = "It runs on \(r.computerName). The sound goes straight there over the encrypted connection between your computers, and only while \(r.name) is recording."
+        a.addButton(withTitle: "Allow"); a.addButton(withTitle: "Don’t Allow")
+        NSApp.activate()
+        let yes = a.runModal() == .alertFirstButtonReturn
+        setHears(key, yes)
+        return yes
+    }
+
+    private func write(_ text: String, from key: String) {
+        // Nothing on another computer types here unless it was just asked to.
+        guard usedAnywhere(key), let at = asked[key], at.duration(to: .now) < .seconds(300) else { return }
+        if !Typist.type(text) {
+            pill.show(.note("Copied. Allow Accessibility to have it typed for you"), rules[key]?.name ?? "", for: .seconds(6))
+            AppHost.askToControl()
+        } else { pill.hide() }
     }
 
     /// Keeps to what the person chose in System Settings, where the web
@@ -454,16 +548,18 @@ final class AppsController {
         NSWorkspace.shared.open([page], withApplicationAt: at, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    private func show(_ key: String, _ r: AppRule, icon: Data?, instead local: NSRunningApplication? = nil, page: URL? = nil) {
+    private func show(_ key: String, _ r: AppRule, icon: Data?, instead local: NSRunningApplication? = nil, page: URL? = nil, quietly: Bool = false) {
         if let s = sessions[key] { if let page { s.visit(page) } else { s.show() }; close(local); return }
         guard let engine else { problem = "Trace Engine isn’t running."; carryOn(local); if let page { visitHere(page) }; return }
         problem = nil
-        let s = window(key, r, icon: icon, engine: engine)
+        let s = window(key, r, icon: icon, engine: engine, quietly: quietly)
         sessions[key] = s; running[key] = false
         if let page { s.visit(page) }
         s.opened = { [weak self] in
             guard let self else { return }
-            running[key] = true; dock(); close(local)
+            running[key] = true; dock(quietly); close(local)
+            if early.remove(key) != nil { (sessions[key] as? AppSession)?.talk(true) }
+            Task { try? await Task.sleep(for: .seconds(1)); self.arm() } // its shortcut is free once the one here has quit
             uses[key] = Task { [client] in try? await client.used(.app, app: r.name, on: r.computerName) }
         }
         s.ended = { [weak self, weak s] why in
@@ -473,6 +569,7 @@ final class AppsController {
             sessions[key] = nil; running[key] = nil; dock()
             if let use = uses.removeValue(forKey: key) { Task { [client] in if let id = await use.value { try? await client.useEnded(id) } } }
             problem = why
+            if early.remove(key) != nil { pill.show(.note(why ?? "\(r.name) couldn’t open"), r.name, for: .seconds(5)) } else if usedAnywhere(key) { pill.hide() }
             // It couldn't open there: the one here carries on.
             if !came { carryOn(local) }
             if !came { pages.forEach(visitHere) }
@@ -480,24 +577,37 @@ final class AppsController {
     }
 
     /// The window an app from another computer is shown in: an app of its own,
-    /// so macOS calls it by its name.
-    private func window(_ key: String, _ r: AppRule, icon: Data?, engine: Engine) -> any FarWindow {
+    /// so macOS calls it by its name. One used from any other stays in this
+    /// app, which is allowed to hear and to type.
+    private func window(_ key: String, _ r: AppRule, icon: Data?, engine: Engine, quietly: Bool) -> any FarWindow {
         let icon = icon ?? self.icon(key)
         let program = Bundle.main.bundleURL.appending(path: "Contents/Helpers/TraceEngineWindowApp")
-        if FileManager.default.isExecutableFile(atPath: program.path) {
+        if !usedAnywhere(key), FileManager.default.isExecutableFile(atPath: program.path) {
             return WindowApp(.init(state: folder.url.path, key: key, computer: r.computer, computerName: r.computerName, app: r.app, name: r.name), icon: icon, program: program)
         }
-        return AppSession(engine: engine, computer: r.computer, named: r.computerName, app: RemoteApp(id: r.app, name: r.name, icon: icon))
+        let s = AppSession(engine: engine, computer: r.computer, named: r.computerName, app: RemoteApp(id: r.app, name: r.name, icon: icon), anywhere: usedAnywhere(key), quietly: quietly)
+        s.hears = { [weak self] in await self?.mayHear(key) == true }
+        s.typed = { [weak self] t in self?.write(t, from: key) }
+        s.putAway = { DockIcon.update() }
+        s.level = { [weak self] l in self?.pill.heard(l) }
+        s.listens = { [weak self, weak s] on in
+            guard let self else { return }
+            // Begun in its own window counts as asking, too.
+            asked[key] = .now
+            pill.cancel = { [weak self] in s?.escape(); self?.pill.hide() }
+            if on { pill.show(.listening, r.name) } else if pill.showing == .listening { pill.show(.writing, r.name, for: .seconds(25)) }
+        }
+        return s
     }
 
     /// While an app from another computer is open there is something to switch
     /// to, so Trace Engine is in the Dock, wearing that app's icon.
-    private func dock() {
+    private func dock(_ quietly: Bool = false) {
         let open = sessions.filter { running[$0.key] == true && $0.value is AppSession }
         DockIcon.update()
         let key = open.count == 1 ? open.first?.key : nil
         NSApp.applicationIconImage = key.flatMap { k in apps.first { $0.id == k }?.icon }.flatMap { NSImage(data: $0) }
-        if !open.isEmpty { NSApp.activate() }
+        if !open.isEmpty, !quietly { NSApp.activate() }
     }
 
     /// An app has just opened on this Mac. If the person runs it on another

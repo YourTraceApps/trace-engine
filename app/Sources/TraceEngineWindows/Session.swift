@@ -13,16 +13,33 @@ public final class AppSession {
     public var ended: ((String?) -> Void)?
     private var why: String?
     private var shown = false
+    /// Whether the app may hear this Mac's microphone. Asked when it records.
+    public var hears: (() async -> Bool)?
+    /// Its window was closed here and the app carries on.
+    public var putAway: (() -> Void)?
+    /// Text the app has for whichever app is in front here.
+    public var typed: ((String) -> Void)?
+    /// The microphone went on for it, or off, and how loud it is.
+    public var listens: ((Bool) -> Void)?
+    public var level: ((Float) -> Void)?
+    private lazy var microphone = Microphone { [link] d in
+        if link.backlog < 200_000 { link.send(sound: d) }
+    } level: { [weak self] l in Task { @MainActor in self?.level?(l) } }
+    private var recording = false
+    /// Used from any app here: closing its window leaves it running.
+    private let anywhere: Bool
     /// Web pages to open once the window has come.
     public private(set) var pages: [URL] = []
 
-    public init(engine: Engine, computer: String, named name: String, app: RemoteApp) {
-        self.app = app
+    public init(engine: Engine, computer: String, named name: String, app: RemoteApp, anywhere: Bool = false, quietly: Bool = false) {
+        self.app = app; self.anywhere = anywhere
         link = engine.link(to: computer)
         viewer = AppViewer(link: link, app: app, from: name)
         viewer.onClose = { [weak self] in self?.finish() }
+        viewer.staysOpen = anywhere; viewer.quiet = quietly
+        viewer.putAway = { [weak self] in self?.putAway?() }
         let link = link, scale = Double(NSScreen.main?.backingScaleFactor ?? 2)
-        link.onReady = { link.send(.screen(width: 1100, height: 720, scale: scale, h264: nil)); link.send(.open(bundleID: app.id)) }
+        link.onReady = { link.send(.screen(width: 1100, height: 720, scale: scale, h264: nil)); if anywhere { link.send(.anywhere) }; link.send(.open(bundleID: app.id)) }
         link.onMessage = { [weak self] m in Task { @MainActor in self?.take(m) } }
         link.onEnd = { [weak self] in Task { @MainActor in self?.dropped(name) } }
         link.start()
@@ -30,11 +47,26 @@ public final class AppSession {
 
     public func show() { if shown { viewer.front() } }
 
+    /// Closes it for good.
+    public func quit() { link.send(.close); finish() }
+
     /// Asks the app to close, as its own close button would.
     public func close() { if shown { link.send(.close) } else { finish() } }
 
-    /// Closes it for good.
-    public func quit() { link.send(.close); finish() }
+    /// The shortcut for an app used from any other here.
+    public func talk(_ down: Bool) {
+        // While it records, the end mustn't overtake the last words.
+        guard recording else { return link.send(.talk(down)) }
+        Task { try? await Task.sleep(for: .milliseconds(300)); link.send(.talk(down)) }
+    }
+    /// Presses Escape there.
+    public func escape() { for down in [true, false] { link.send(.key(code: 53, down: down, flags: 0, text: "")) } }
+
+    private func record(_ on: Bool) {
+        recording = on
+        guard on else { microphone.stop(); listens?(false); return }
+        Task { if await hears?() == true, await Microphone.allowed(), recording, !over { microphone.start(); listens?(true) } }
+    }
 
     /// Opens a web page in the app.
     public func visit(_ page: URL) {
@@ -49,6 +81,8 @@ public final class AppSession {
         case .problem(let p): why = p; if !shown { finish() }
         case .closed: finish()
         case .copied(let t): viewer.received(t)
+        case .microphone(let on): record(on)
+        case .typed(let t): typed?(t)
         default: break
         }
     }
@@ -61,7 +95,7 @@ public final class AppSession {
     private func finish() {
         guard !over else { return }
         over = true
-        viewer.finish(); link.stop()
+        microphone.stop(); viewer.finish(); link.stop()
         ended?(why); ended = nil
     }
 }

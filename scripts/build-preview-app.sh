@@ -38,6 +38,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
 	<key>LSEnvironment</key><dict><key>TRACE_ENGINE_STATE</key><string>$STATE</string></dict>
+	<key>NSMicrophoneUsageDescription</key><string>An app you run on another of your computers can hear you while it is recording.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Trace Engine looks for your other computers on this network so you can connect them.</string>
 	<key>CFBundleURLTypes</key><array><dict>
 		<key>CFBundleURLName</key><string>$ID</string>
@@ -55,5 +56,5 @@ RUNTIME="--options runtime"; [ "$S" != "-" ] || RUNTIME=""
 codesign --force --deep $RUNTIME --sign "$S" "$APP/Contents/Frameworks/Sparkle.framework"
 codesign --force $RUNTIME --sign "$S" "$APP/Contents/MacOS/gatewayd"
 codesign --force $RUNTIME --sign "$S" "$APP/Contents/Helpers/TraceEngineWindowApp"
-codesign --force $RUNTIME --sign "$S" "$APP"
+codesign --force $RUNTIME --entitlements packaging/mac.entitlements --sign "$S" "$APP"
 echo "Built $APP"

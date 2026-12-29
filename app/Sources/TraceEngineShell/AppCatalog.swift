@@ -82,6 +82,13 @@ enum AppCatalog {
 
     /// Apps people make calls with. The other computer has no camera or
     /// microphone of theirs.
+    /// Apps used from inside any other, by the key they have in the list. A
+    /// shortcut on this Mac reaches them, and what they write is typed here.
+    struct Anywhere { let settings: String }
+    static let anywhere: [String: Anywhere] = [
+        "handy": .init(settings: "com.pais.handy/settings_store.json"),
+    ]
+
     static let calls: Set<String> = ["com.hnc.Discord", "us.zoom.xos", "com.microsoft.teams2"]
 
     /// What the ID of an app that runs as its web version starts with.

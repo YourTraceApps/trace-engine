@@ -26,6 +26,7 @@ struct AppsTab: View {
     private var staying: [EveryApp] { here.filter { apps.targets($0).isEmpty } }
     @State private var showStaying = false
     /// What the person is finding a version of, or adding.
+    @State private var picking: EveryApp?
     @State private var finding: Finding?
     /// The app whose logins the person is about to bring.
     @State private var bring: EveryApp?
@@ -83,6 +84,7 @@ struct AppsTab: View {
             }
         }
         .formStyle(.grouped)
+        .sheet(item: $picking) { PickShortcut(apps: apps, app: $0) }
         .sheet(item: $finding) { FindApp(apps: apps, app: $0.app, typed: $0.app?.name ?? "") }
         .alert("Bring your \(bring?.name ?? "") logins to \(bring.map { apps.place($0).computer } ?? "")?", isPresented: Binding(get: { bring != nil }, set: { if !$0 { bring = nil } }), presenting: bring) { a in
             Button("Bring Logins") { apps.bringLogins(a) }
@@ -147,7 +149,12 @@ struct AppsTab: View {
             if a.web, apps.rules[a.id] != nil || apps.opensLinks(a) {
                 Toggle("Open This Mac’s Links in \(a.name)", isOn: Binding(get: { apps.opensLinks(a) }, set: { if $0 { links = a } else { apps.setOpensLinks(a, false) } }))
             }
-            if apps.canBring(a) || a.web { Divider() }
+            if apps.canUseAnywhere(a.id) {
+                Toggle("Use It in Any App with \(apps.shortcut(a.id))", isOn: Binding(get: { apps.usedAnywhere(a.id) }, set: { apps.useAnywhere(a.id, $0) }))
+                Button("Change Its Shortcut…") { picking = a }.disabled(!apps.usedAnywhere(a.id))
+                Toggle("Let It Hear This Mac’s Microphone", isOn: Binding(get: { apps.hears(a.id) }, set: { apps.setHears(a.id, $0) }))
+            }
+            if apps.canBring(a) || a.web || apps.canUseAnywhere(a.id) { Divider() }
             if a.here != nil, !apps.canAdd.isEmpty { Button("Choose Another Version…") { finding = Finding(app: a) } }
             if a.here == nil, apps.rules[a.id] != nil { Button("Take Off This List") { apps.forget(a) } }
             if !place.id.isEmpty {
@@ -169,7 +176,8 @@ struct AppsTab: View {
 
     private func line(_ a: EveryApp, _ place: EveryApp.Place) -> String? {
         if let c = apps.adding[a.id] { return "Being added to \(c). This can take a few minutes." }
-        if let came = apps.running[a.id] { return came ? "Running on \(place.computer)" : "Opening on \(place.computer)…" }
+        if let came = apps.running[a.id], !(came && apps.usedAnywhere(a.id)) { return came ? "Running on \(place.computer)" : "Opening on \(place.computer)…" }
+        if apps.running[a.id] == true, apps.usedAnywhere(a.id) { return "Running on \(place.computer). Press \(apps.shortcut(a.id)) in any app" }
         if apps.openHereStill(a) { return "Still open on this Mac" }
         if apps.bringing == a.id { return "Bringing your logins…" }
         if apps.runsOnWeb(a) { return "Its web version, in its own window" }
@@ -341,4 +349,43 @@ public func appsNow() -> some View {
     for a in c.apps where a.places.count > 1 || a.here == nil { print(a.name, a.places.map(\.computer), a.places.map(\.app)) }
     print("\(c.apps.count) apps, missing: \(c.missing), using memory: \(c.memory.count), rules: \(c.rules.count)")
     return AppsTab(apps: c)
+}
+
+/// Takes the next keys pressed as an app's shortcut.
+struct PickShortcut: View {
+    let apps: AppsController
+    let app: EveryApp
+    @State private var picked: Combination?
+    @State private var why: String?
+    @State private var watcher: Any?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Press the keys to use for \(app.name)").font(.headline)
+            Text(picked?.words ?? apps.shortcut(app.id)).font(.system(size: 28, weight: .medium)).foregroundStyle(picked == nil ? .secondary : .primary)
+                .frame(maxWidth: .infinity).padding(.vertical, 14).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            Text(why ?? (picked?.isFn == true && !Typist.allowed ? "macOS lets \(app.name) use fn once you allow Accessibility. Until then it’s ⌥Space." : "It works in any app. Hold it while you talk, or tap to start and tap to stop."))
+                .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(minHeight: 30)
+            HStack {
+                Button("Cancel", role: .cancel) { dismiss() }
+                Spacer()
+                Button("Use It") { if let picked { apps.setShortcut(app.id, picked); if picked.isFn, !Typist.allowed { apps.allowControl() } }; dismiss() }.buttonStyle(.borderedProminent).disabled(picked == nil)
+            }
+        }
+        .padding(20).frame(width: 340)
+        .onAppear {
+            apps.picking(true)
+            watcher = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { e in
+                if e.type == .keyDown, e.keyCode == 53 { dismiss(); return nil }
+                switch Combination.pressed(e) {
+                case .success(let c): picked = c; why = nil
+                case .failure(let w): why = w.words
+                case nil: return e
+                }
+                return nil
+            }
+        }
+        .onDisappear { if let watcher { NSEvent.removeMonitor(watcher) }; apps.picking(false) }
+    }
 }

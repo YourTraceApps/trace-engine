@@ -67,6 +67,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleVersion</key><string>${BUILD:-1}</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
+	<key>NSMicrophoneUsageDescription</key><string>An app you run on another of your computers can hear you while it is recording.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Trace Engine looks for your other computers on this network so you can connect them.</string>
 	<key>CFBundleURLTypes</key>
 	<array><dict>

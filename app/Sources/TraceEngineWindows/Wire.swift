@@ -29,7 +29,16 @@ public enum Message: Codable, Sendable {
     case brought
     /// Open a web page in the app, once its window is there.
     case visit(String)
+    /// The person uses the app from any other here: what it pastes into the
+    /// window in front comes back as `typed`. Said before opening it.
+    case anywhere
+    /// The shortcut for such an app went down, or was let go.
+    case talk(Bool)
     // Host to viewer.
+    case typed(String)
+    /// The app has started or stopped recording. The microphone's sound goes
+    /// there as the app's comes back.
+    case microphone(Bool)
     case apps([RemoteApp])
     case window(title: String, width: Double, height: Double)
     case problem(String)

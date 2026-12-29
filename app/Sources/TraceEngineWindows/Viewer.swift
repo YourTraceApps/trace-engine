@@ -6,6 +6,11 @@ import AVFoundation
 public final class AppViewer: NSObject, NSWindowDelegate {
     public let window: NSWindow
     public var onClose: (() -> Void)?
+    /// Closing the window only puts it away.
+    var staysOpen = false
+    var putAway: (() -> Void)?
+    /// Its window waits until the person asks for it.
+    var quiet = false
     private let link: WindowLink
     private let face: Face
     private let from: String
@@ -45,7 +50,7 @@ public final class AppViewer: NSObject, NSWindowDelegate {
             let top = window.frame.maxY; window.setContentSize(size); window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
             sizing = false
         }
-        if !window.isVisible { window.center(); window.makeFirstResponder(face); front() }
+        if !window.isVisible, !came { came = true; window.center(); window.makeFirstResponder(face); if !quiet { front() } }
     }
 
     /// Puts the window in front of everything and gives it the keyboard.
@@ -80,11 +85,12 @@ public final class AppViewer: NSObject, NSWindowDelegate {
 
     public func windowDidEndLiveResize(_: Notification) { let s = face.frame.size; link.send(.resize(width: s.width, height: s.height)) }
     public func windowDidResignKey(_: Notification) { face.release() }
-    private var asked = false
+    private var asked = false, came = false
     /// Closes the app's own window over there, which may ask about unsaved
     /// work first. Closing again, or closing while it isn't answering, closes
     /// only this one and leaves the app open.
     public func windowShouldClose(_: NSWindow) -> Bool {
+        if staysOpen { window.orderOut(nil); putAway?(); return false }
         if asked { return true }
         asked = true; link.send(.close)
         Task { try? await Task.sleep(for: .seconds(6)); asked = false }
