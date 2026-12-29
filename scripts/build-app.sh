@@ -63,7 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleExecutable</key><string>TraceEngine</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>${VERSION:-0.4.0}</string>
+	<key>CFBundleShortVersionString</key><string>${VERSION:-$(sed -n 's/.*Version = "\(.*\)"/\1/p' internal/brand/brand.go)}</string>
 	<key>CFBundleVersion</key><string>${BUILD:-1}</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>

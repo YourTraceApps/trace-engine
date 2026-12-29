@@ -84,8 +84,9 @@ or a Linux computer, a server with no screen included, and a Linux one can add
 the app for you. An app starts fresh there, so sign in to it once.
 
 On a Mac that runs apps for the others, turn on **Let my other computers use
-this Mac's apps** there first. Another computer sees and controls only the app
-it opened.
+this Mac's apps** there first. Your other computers can then open any app on it and
+use it as you would, so connect only computers you own.
+[What that allows](SECURITY.md#sharing-apps-and-files)
 
 ![Apps: Blender and Xcode on a Mac mini, Firefox, LibreOffice and Obsidian on a home server, all opened from this Mac](docs/images/apps.png)
 
@@ -94,8 +95,10 @@ it opened.
 Each computer can offer one folder, and the others open it like a drive: in the
 Mac app, **Settings › Computers › Storage**. On a server, run
 `trace-engine storage on`, or `trace-engine storage on <folder>` to choose
-where. It is off until you turn it on, and nothing outside the folder can be
-reached. A deleted or replaced file stays in `.trace-deleted` there for 30 days.
+where. It is off until you turn it on, or add a server with **Add a Server**,
+which turns on its apps and storage for you. Nothing outside the folder can be
+reached. A deleted file stays in `.trace-deleted` there for 30 days, and so does
+the old copy when you save over one that is more than ten minutes old.
 This is a place to keep files, not a backup: each is on one computer only.
 
 ### Build it yourself

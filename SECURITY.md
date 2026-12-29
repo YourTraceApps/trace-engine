@@ -30,6 +30,24 @@ reasonable time to fix a problem before you publish it.
   computer are held in memory for its owner to see, and are gone when Trace
   Engine closes. What phones ask isn't shown.
 
+## Sharing apps and files
+
+Both are off until a computer's owner turns them on. **Add a Server** and
+`trace-engine add` turn them on for the server being added.
+
+- **Apps.** A computer in your group can open any app on one that shares its
+  apps, a terminal included, and use it as you would. Treat it as giving that
+  computer your account. A Mac passes clicks and keys on as if they were typed
+  on it. A Linux computer can also be asked to add an app from its app store or
+  from a download link, and runs what it is given.
+- **Copy and paste.** While an app's window is open, what is copied on the
+  computer it runs on goes to yours, and what you copied goes to it when you
+  come to the window. Text a password manager marks as secret is left out.
+- **Logins.** Firefox logins go to another computer only when you choose
+  **Bring Your Logins**, over the same encrypted connection.
+- **Storage.** The others can read and change what is in the one folder you
+  share, and nothing outside it, links included. Requests are not logged.
+
 ## What it does not protect
 
 - **It is not a sandbox.** The model runtime (Ollama) has no authentication
@@ -46,6 +64,7 @@ reasonable time to fix a problem before you publish it.
   files sent to them, they can add more computers and phones to your group,
   and they can change the AI model you share, which your computer may then
   download. Jobs they send run sealed off from your files and the network.
+  Where you share apps, they can do what you can on that computer.
   Connect only computers you own, and turn off being found on networks you
   don't trust.
 

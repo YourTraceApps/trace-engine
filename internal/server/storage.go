@@ -338,6 +338,9 @@ func (r *road) Read(b []byte) (int, error) {
 }
 
 func (r *road) Write(b []byte) (int, error) {
+	// The answer comes after the last of what is sent, so a long save keeps
+	// the wait for it from running out.
+	_ = r.Conn.SetReadDeadline(time.Now().Add(driveRead))
 	_ = r.Conn.SetWriteDeadline(time.Now().Add(driveWrite))
 	return r.Conn.Write(b)
 }

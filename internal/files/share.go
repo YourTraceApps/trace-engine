@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,6 +59,17 @@ func (s *Share) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b := &body{ReadCloser: r.Body}
 		r = r.WithContext(context.WithValue(r.Context(), bodyKey{}, b))
 		r.Body = b
+	}
+	if r.Method == "MOVE" || r.Method == "COPY" {
+		if from, err := local(strings.TrimPrefix(r.URL.Path, prefix)); err == nil {
+			r = r.WithContext(context.WithValue(r.Context(), moveKey{}, &move{from: from, copy: r.Method == "COPY"}))
+			// Changing only the capitals finds the file itself in its way.
+			if u, err := url.Parse(r.Header.Get("Destination")); err == nil && r.Method == "MOVE" {
+				if to, err := local(strings.TrimPrefix(u.Path, prefix)); err == nil && to != from && s.f.same(from, to) {
+					r.Header.Set("Overwrite", "T")
+				}
+			}
+		}
 	}
 	(&webdav.Handler{Prefix: prefix, FileSystem: s.f, LockSystem: s.locks}).ServeHTTP(w, r)
 }

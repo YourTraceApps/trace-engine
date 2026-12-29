@@ -95,12 +95,12 @@ public final class WindowApp {
         try fm.createDirectory(at: c.appending(path: "MacOS"), withIntermediateDirectories: true)
         try fm.createDirectory(at: c.appending(path: "Resources"), withIntermediateDirectories: true)
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: c.appending(path: "Info.plist"))
-        try fm.copyItem(at: program, to: c.appending(path: "MacOS/window"))
+        // Written afresh, not copied: a downloaded Trace Engine's files are
+        // marked as such, and macOS would ask about this one again.
+        let window = c.appending(path: "MacOS/window")
+        try OwnSignature.replace(in: Data(contentsOf: program), id: id).write(to: window)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: window.path)
         if let i = icon.flatMap(NSImage.init(data:)) { try save(i, in: c.appending(path: "Resources")) }
-        let sign = Process()
-        sign.executableURL = URL(filePath: "/usr/bin/codesign"); sign.arguments = ["--force", "--sign", "-", new.path]
-        sign.standardError = FileHandle.nullDevice; sign.standardOutput = FileHandle.nullDevice
-        try sign.run(); sign.waitUntilExit()
         try? fm.removeItem(at: at)
         try fm.moveItem(at: new, to: at)
     }

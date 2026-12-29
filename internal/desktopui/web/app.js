@@ -428,7 +428,7 @@ function tabRun() {
   if (quiet.length) out += `<div class="group" style="margin-top:12px">${quiet.map((c) => row(esc(c.name), "", esc(c.why))).join("")}</div>`;
   if (f.looking && !can.length && !far.length) out += `<p class="note"><span class="spinner"></span>Asking your other computers…</p>`;
   if (S.os === "linux") out += `<div class="group-title">Sharing</div><div class="group"><div class="row"><div class="grow"><div class="label">Let my other computers use this one's apps</div>
-    <div class="sub">They see and control only the app they open.</div></div>
+    <div class="sub">They can open any app here and use it as you would. For computers you own.</div></div>
     <label class="switch"><input type="checkbox" data-act="shareApps" ${ui.farShares ? "checked" : ""}><span></span></label></div></div>`;
   if (rest.length) out += `<details class="advanced" data-act="farRest" ${ui.farRest || q ? "open" : ""}><summary>${rest.length} more on ${esc(here())}</summary>
     <div class="group">${rest.map(farRow).join("")}</div></details>`;

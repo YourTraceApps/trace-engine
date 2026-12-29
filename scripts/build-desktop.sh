@@ -6,7 +6,7 @@
 #   ./scripts/build-desktop.sh
 set -eu
 cd "$(dirname "$0")/.."
-VERSION=${VERSION:-0.4.0}
+VERSION=${VERSION:-$(sed -n 's/.*Version = "\(.*\)"/\1/p' internal/brand/brand.go)}
 IMAGE=trace-engine-desktop-build
 docker info >/dev/null 2>&1 || { echo "build-desktop: start Docker first" >&2; exit 1; }
 docker build -q -t $IMAGE packaging/desktop-build >/dev/null

@@ -190,7 +190,7 @@ struct AppsTab: View {
             Toggle(isOn: Binding(get: { apps.shares }, set: { apps.setShares($0) })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Let my other computers use this Mac's apps")
-                    Text(apps.lent > 0 ? "In use by another of your computers now." : "They see and control only the app they open.")
+                    Text(apps.lent > 0 ? "In use by another of your computers now." : "They can open any app here and use it as you would. For computers you own.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

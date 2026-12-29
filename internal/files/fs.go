@@ -28,6 +28,10 @@ const (
 	// DeletedDir inside the folder.
 	KeepDeleted = 30 * 24 * time.Hour
 	DeletedDir  = ".trace-deleted"
+	// settled is how long a file has been as it is before a save over it
+	// keeps the old one: an app that saves every few seconds would fill the
+	// disk.
+	settled     = 10 * time.Minute
 	incomingDir = ".trace-incoming"
 )
 
@@ -126,7 +130,7 @@ func (f *folder) Rename(_ context.Context, from, to string) error {
 
 // RemoveAll keeps what it removes for a while, but for the small files a Mac
 // leaves everywhere.
-func (f *folder) RemoveAll(_ context.Context, name string) error {
+func (f *folder) RemoveAll(ctx context.Context, name string) error {
 	p, err := local(name)
 	if err != nil {
 		return err
@@ -134,16 +138,76 @@ func (f *folder) RemoveAll(_ context.Context, name string) error {
 	if p == "." {
 		return fs.ErrPermission
 	}
-	base := path.Base(p)
-	if base == ".DS_Store" || strings.HasPrefix(base, "._") {
+	// A move first removes what is where it is going. Where capitals make no
+	// difference, "Report" going to "report" is the file itself.
+	if m, _ := ctx.Value(moveKey{}).(*move); m != nil && f.same(m.from, p) {
+		if m.copy {
+			return fs.ErrPermission
+		}
+		return nil
+	}
+	if litter(p) {
 		return f.root.RemoveAll(p)
 	}
-	keep := DeletedDir + "/" + strconv.FormatInt(time.Now().UnixNano(), 10) + "-" + strconv.FormatInt(f.n.Add(1), 10)
-	if err := f.root.Mkdir(keep, 0o700); err != nil {
+	keep, err := f.keep()
+	if err != nil {
 		return err
 	}
-	return f.root.Rename(p, keep+"/"+base)
+	return f.root.Rename(p, keep+"/"+path.Base(p))
 }
+
+// litter is the small files a Mac leaves everywhere.
+func litter(p string) bool {
+	base := path.Base(p)
+	return base == ".DS_Store" || strings.HasPrefix(base, "._")
+}
+
+// keep makes a new place in DeletedDir.
+func (f *folder) keep() (string, error) {
+	keep := DeletedDir + "/" + strconv.FormatInt(time.Now().UnixNano(), 10) + "-" + strconv.FormatInt(f.n.Add(1), 10)
+	return keep, f.root.Mkdir(keep, 0o700)
+}
+
+// same reports whether two names are one file.
+func (f *folder) same(a, b string) bool {
+	x, err := f.root.Lstat(a)
+	if err != nil {
+		return false
+	}
+	y, err := f.root.Lstat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+// keepOld keeps the file at p, which a save is about to replace. It stays in
+// place too, so there is no moment without one.
+func (f *folder) keepOld(p string) error {
+	old, err := f.root.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if old.Size() == 0 || litter(p) || time.Since(old.ModTime()) < settled {
+		return nil
+	}
+	keep, err := f.keep()
+	if err != nil {
+		return err
+	}
+	if to := keep + "/" + path.Base(p); f.root.Link(p, to) != nil { // not every disk has links
+		return f.root.Rename(p, to)
+	}
+	return nil
+}
+
+// move is a move or copy under way, and what it is of.
+type move struct {
+	from string
+	copy bool
+}
+
+type moveKey struct{}
 
 func (f *folder) OpenFile(ctx context.Context, name string, flag int, perm os.FileMode) (webdav.File, error) {
 	p, err := local(name)
@@ -234,6 +298,9 @@ func (s *saving) Close() error {
 	}
 	if cerr := s.File.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil {
+		err = s.in.keepOld(s.to)
 	}
 	if err == nil {
 		err = s.in.root.Rename(s.tmp, s.to)

@@ -12,17 +12,20 @@ import (
 // clipboard is one side of copying between two computers: it offers what
 // was copied on the other, and reports what is copied here.
 type clipboard struct {
-	x      *xgb.Conn
-	win    xproto.Window
-	text   string
-	atoms  [4]xproto.Atom // CLIPBOARD, UTF8_STRING, TARGETS, TRACE_CLIP
+	x     *xgb.Conn
+	win   xproto.Window
+	text  string
+	atoms [5]xproto.Atom // CLIPBOARD, UTF8_STRING, TARGETS, TRACE_CLIP, x-kde-passwordManagerHint
+	// onAsk leaves alone what is copied here until ask is called: on the
+	// person's own computer, that is when they come to the window.
+	onAsk  bool
 	copied func(string)
 }
 
 func newClipboard(x *xgb.Conn, copied func(string)) (*clipboard, error) {
 	info := xproto.Setup(x).DefaultScreen(x)
 	c := &clipboard{x: x, copied: copied}
-	for i, n := range []string{"CLIPBOARD", "UTF8_STRING", "TARGETS", "TRACE_CLIP"} {
+	for i, n := range []string{"CLIPBOARD", "UTF8_STRING", "TARGETS", "TRACE_CLIP", "x-kde-passwordManagerHint"} {
 		r, err := xproto.InternAtom(x, false, uint16(len(n)), n).Reply()
 		if err != nil {
 			return nil, err
@@ -50,8 +53,14 @@ func (c *clipboard) offer(t string) {
 // ask fetches what is on the clipboard now, unless it came from here.
 func (c *clipboard) ask() {
 	if r, err := xproto.GetSelectionOwner(c.x, c.atoms[0]).Reply(); err == nil && r.Owner != 0 && r.Owner != c.win {
-		xproto.ConvertSelection(c.x, c.win, c.atoms[0], c.atoms[1], c.atoms[3], xproto.TimeCurrentTime)
+		c.fetch(xproto.TimeCurrentTime)
 	}
+}
+
+// fetch first asks whether it is a password, as password managers say. The
+// text is asked for once the answer is no.
+func (c *clipboard) fetch(at xproto.Timestamp) {
+	xproto.ConvertSelection(c.x, c.win, c.atoms[0], c.atoms[4], c.atoms[3], at)
 }
 
 // event deals with e if it is about the clipboard.
@@ -60,10 +69,20 @@ func (c *clipboard) event(e xgb.Event) {
 	case xproto.SelectionRequestEvent:
 		c.give(e)
 	case xfixes.SelectionNotifyEvent:
-		if e.Owner != c.win && e.Owner != 0 {
-			xproto.ConvertSelection(c.x, c.win, c.atoms[0], c.atoms[1], c.atoms[3], e.Timestamp)
+		if !c.onAsk && e.Owner != c.win && e.Owner != 0 {
+			c.fetch(e.Timestamp)
 		}
 	case xproto.SelectionNotifyEvent:
+		if e.Target == c.atoms[4] {
+			if e.Property != 0 {
+				r, err := xproto.GetProperty(c.x, true, c.win, e.Property, xproto.GetPropertyTypeAny, 0, 64).Reply()
+				if err != nil || string(r.Value) == "secret" {
+					return
+				}
+			}
+			xproto.ConvertSelection(c.x, c.win, c.atoms[0], c.atoms[1], c.atoms[3], e.Time)
+			return
+		}
 		if e.Property == 0 {
 			return
 		}

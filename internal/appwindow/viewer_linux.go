@@ -68,6 +68,7 @@ func View(ctx context.Context, l *Link, s Shown) error {
 	}); err != nil {
 		return err
 	}
+	v.clip.onAsk = true
 	if v.keys, err = xproto.GetKeyboardMapping(x, xproto.Setup(x).MinKeycode, byte(xproto.Setup(x).MaxKeycode-xproto.Setup(x).MinKeycode+1)).Reply(); err != nil {
 		return err
 	}
