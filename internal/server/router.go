@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/url"
 	"runtime"
 	"sort"
 	"strings"
@@ -347,6 +348,25 @@ func (rt *router) running() func() {
 	return func() { rt.busy.Add(-1) }
 }
 
+// wakeWait is how long a question, an app or a folder waits for the
+// computer it needs to wake up.
+const wakeWait = 25 * time.Second
+
+// ComputerHeader tells the app which computer answers, percent-encoded.
+const ComputerHeader = "X-Trace-Computer"
+
+func nameComputer(w http.ResponseWriter, name string) {
+	w.Header().Set(ComputerHeader, url.PathEscape(name))
+}
+
+// nameThis is nameComputer for this one.
+func (rt *router) nameThis(w http.ResponseWriter) {
+	if rt != nil && rt.node != nil {
+		_, name := rt.node.Self()
+		nameComputer(w, name)
+	}
+}
+
 func (rt *router) answeredBy(ctx context.Context, name string) {
 	rt.active.add(ctx, name)
 	rt.last.Store(&answered{by: name, at: time.Now().UTC()})
@@ -369,9 +389,17 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 	if asked == DefaultAlias {
 		if inUse == "" {
 			rt.fallb.Store(nil)
-			return asked, false // today's default: this computer's own choice
+			self := rt.status(ctx)
+			if name, _ := largestModel(self); name != "" || rt.node.Paused() {
+				return asked, false // today's default: this computer's own choice
+			}
+			// None here and none chosen: one the others can answer with.
+			if target = fallbackModel(self, live); target == "" {
+				return asked, false
+			}
+		} else {
+			target, isInUse = inUse, true
 		}
-		target, isInUse = inUse, true
 	}
 	if rt.node.Paused() {
 		// The extension paused answers between computers: this
@@ -394,6 +422,22 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 		}
 	}
 	cands := pickCandidates(target, self, live, rt.sentTo)
+	if len(cands) == 0 && !combined && !hasModel(self, target) {
+		// Only a computer that is asleep has it. Another model can answer
+		// for the one in use meanwhile; else this question waits for it.
+		for _, ms := range live {
+			if !ms.Away || !hasModel(ms.Status, target) {
+				continue
+			}
+			if isInUse && fallbackModel(self, live) != "" {
+				rt.node.WakeSoon(ms.Member)
+			} else if rt.node.WakeWait(ctx, ms.Member, wakeWait) {
+				live = rt.node.Live()
+				cands = pickCandidates(target, self, live, rt.sentTo)
+			}
+			break
+		}
+	}
 	if isInUse && !combined {
 		if len(cands) == 0 {
 			if fb := fallbackModel(self, live); fb != "" {
@@ -425,7 +469,10 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 			return "", true // the app went away
 		}
 		name := c.member.Name
-		aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() { rt.answeredBy(r.Context(), name) }}
+		aw := &appWriter{ResponseWriter: w, r: r, cfg: cfg, onAnswer: func() {
+			rt.answeredBy(r.Context(), name)
+			nameComputer(w, name)
+		}}
 		done := rt.sending(c.member.ID)
 		wrote, err := rt.node.Forward(ctx, c.member, body, aw)
 		done()

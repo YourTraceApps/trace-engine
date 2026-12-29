@@ -95,6 +95,9 @@ type Status struct {
 	// Empty from a build with no extension.
 	Features []string  `json:"features,omitempty"`
 	At       time.Time `json:"at"`
+	// Wake is the addresses of the member's network cards, so the others
+	// can wake it (wake.go). Empty from a member on an older build.
+	Wake []string `json:"wake,omitempty"`
 	// Extra is what the member's extension added to its status
 	// (Extension.Status). This package passes it on untouched.
 	Extra Extra `json:"-"`
@@ -203,6 +206,7 @@ func (n *Node) Status(ctx context.Context) Status {
 	s.Port = n.port
 	n.mu.Unlock()
 	s.ID, s.Name, s.At = n.id.ID, n.id.Name, time.Now().UTC()
+	s.Wake = thisCards()
 	if n.ext.Paused() {
 		// Paused by the extension: the others see this computer as not
 		// sharing, for the same reason as its own pause (rules.WhyPaused),
@@ -473,6 +477,7 @@ func (n *Node) takeIn(fp string, in StatusBody, addr string, now time.Time) erro
 	}
 	n.hb.live[id] = heard{status: st, at: now}
 	n.hb.mu.Unlock()
+	n.keepCards(id, st.Wake)
 	n.ext.HeardFrom(id, st)
 	// After the merge: phones are let through only once removals are in.
 	n.noteExchange(now)

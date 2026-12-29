@@ -37,7 +37,7 @@ public final class AppViewer: NSObject, NSWindowDelegate {
 
     public func show(title: String, width: Double, height: Double) {
         window.title = title.isEmpty ? window.title : title
-        guard !window.inLiveResize, width > 0, height > 0 else { return }
+        guard !window.inLiveResize, (1...16384).contains(width), (1...16384).contains(height) else { return }
         let room = (window.screen ?? NSScreen.main)?.visibleFrame.size ?? CGSize(width: 1440, height: 850)
         let scale = min(1, room.width / width, (room.height - 40) / height), size = NSSize(width: width * scale, height: height * scale)
         if window.contentView?.frame.size != size {

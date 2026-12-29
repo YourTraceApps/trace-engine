@@ -347,7 +347,9 @@ func (c *combiner) workerTick(model string, size int64, self pool.Status, live [
 		c.stopWorker(size)
 		return
 	}
-	if !self.Sharing {
+	// Another computer naming this one is not enough: its owner must have
+	// said it may combine (CanCombine).
+	if !self.Sharing || !self.CanCombine {
 		w := c.worker
 		if w == nil {
 			return // never start while the rules forbid work

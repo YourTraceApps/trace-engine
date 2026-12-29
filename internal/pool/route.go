@@ -3,6 +3,7 @@ package pool
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -134,6 +135,41 @@ func (n *Node) forwardTransport(fp string) *http.Transport {
 	}
 }
 
+// endWhenGone calls gone once m has said nothing for AwayAfter and its
+// Trace Engine doesn't answer either. A computer that fell asleep leaves
+// its connection open and silent, and some still accept new ones while
+// every program on them is frozen, so only a finished handshake counts.
+func (n *Node) endWhenGone(ctx context.Context, m store.Member, gone func()) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	d := &tls.Dialer{NetDialer: &net.Dialer{}, Config: n.clientTLS(pinMember(m.Fingerprint))}
+	for misses := 0; misses < 2; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		away := false
+		for _, x := range n.Live() {
+			away = away || x.Member.ID == m.ID && x.Away
+		}
+		if !away {
+			misses = 0
+			continue
+		}
+		try, done := context.WithTimeout(ctx, 6*time.Second)
+		c, err := d.DialContext(try, "tcp", m.Addr)
+		done()
+		if err != nil {
+			misses++
+			continue
+		}
+		_ = c.Close()
+		misses = 0
+	}
+	gone()
+}
+
 // Forward sends an app's chat request body to member m and copies the
 // answer's status, headers and body to w, flushing every write. Only the
 // body and its Content-Type are sent: never the app's key or grant.
@@ -151,6 +187,9 @@ func (n *Node) forwardTransport(fp string) *http.Transport {
 //
 // The request ends when ctx ends; the member sees it end too.
 func (n *Node) Forward(ctx context.Context, m store.Member, body []byte, w http.ResponseWriter) (wroteAny bool, err error) {
+	ctx, gone := context.WithCancel(ctx)
+	defer gone()
+	go n.endWhenGone(ctx, m, gone)
 	tr := n.forwardTransport(m.Fingerprint)
 	defer tr.CloseIdleConnections()
 	client := &http.Client{

@@ -93,6 +93,7 @@ func runWindow(dir, view, tab string) {
 		"te_approvePool":       b.ApprovePool,
 		"te_cancelApprove":     b.CancelApprove,
 		"te_removeComputer":    b.RemoveComputer,
+		"te_wakeComputer":      b.WakeComputer,
 		"te_setRules":          b.SetRules,
 		"te_setJobs":           b.SetJobs,
 		"te_showActivity":      b.ShowActivity,

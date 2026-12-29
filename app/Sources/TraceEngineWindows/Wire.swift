@@ -96,12 +96,18 @@ public struct Picture: Sendable {
         self.time = time; self.width = width; self.height = height; self.setup = setup; self.data = data
     }
 
+    /// What another computer may say a picture measures: up to twice an 8K screen in all.
+    private static let sides: ClosedRange<UInt32> = 2...16384
+
     init?(_ raw: Data) {
         var r = Reader(raw)
-        guard let c = r.int(UInt8.self), let codec = Codec(rawValue: c), let t = r.int(UInt64.self), let w = r.int(UInt32.self), let h = r.int(UInt32.self), let n = r.int(UInt8.self), n <= 8 else { return nil }
+        guard let c = r.int(UInt8.self), let codec = Codec(rawValue: c), let t = r.int(UInt64.self), let w = r.int(UInt32.self), let h = r.int(UInt32.self), let n = r.int(UInt8.self), n <= 8,
+              Self.sides.contains(w), Self.sides.contains(h), UInt64(w) * UInt64(h) <= 64 << 20 else { return nil }
         var sets: [Data] = []
-        for _ in 0..<n { guard let c = r.int(UInt32.self), let s = r.take(Int(c)) else { return nil }; sets.append(s) }
-        self.init(time: Double(bitPattern: t), width: Int32(bitPattern: w), height: Int32(bitPattern: h), setup: sets, data: r.rest())
+        for _ in 0..<n { guard let c = r.int(UInt32.self), let s = r.take(Int(c)), !s.isEmpty else { return nil }; sets.append(s) }
+        let data = r.rest()
+        guard !data.isEmpty else { return nil }
+        self.init(time: Double(bitPattern: t), width: Int32(bitPattern: w), height: Int32(bitPattern: h), setup: sets, data: data)
         self.codec = codec
     }
 }

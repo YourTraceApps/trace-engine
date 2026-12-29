@@ -562,6 +562,11 @@ func (b *Bridge) CancelHello() {
 	b.hello.Active = false
 }
 
+// WakeComputer wakes one that is asleep.
+func (b *Bridge) WakeComputer(id string) error {
+	return words(b.do(func(c context.Context) error { return b.Client.WakeComputer(c, id) }))
+}
+
 // RemoveComputer takes a computer out of the group.
 func (b *Bridge) RemoveComputer(id string) error {
 	return words(b.do(func(c context.Context) error { return b.Client.RemoveComputer(c, id) }))

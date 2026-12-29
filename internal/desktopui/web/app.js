@@ -252,6 +252,27 @@ function tabGeneral() {
       <button data-act="rerunSetup">Run Setup…</button></div></div>`;
 }
 
+// The AI models the other computers have and this one doesn't.
+function modelsElsewhere() {
+  return (pool()?.members || []).filter((m) => m.status && !m.status.away).map((m) => ({ name: m.name, st: m.status,
+    models: (m.status.models || []).filter((x) => !isInstalled(x)).sort() })).filter((c) => c.models.length);
+}
+const waitingWords = {
+  in_use: "Someone is using it, so it helps once they stop. To let it help any time, turn off \u201cOnly when I'm not using it\u201d there, in Settings \u203a Computers.",
+  on_battery: "It helps once it's plugged in.", paused: "Sharing is paused on it.",
+  off: "To use this, turn on sharing there, in Settings \u203a Computers.",
+};
+function elsewhereSection() {
+  const rows = modelsElsewhere().flatMap((c) => c.models.map((m) => {
+    const using = m === S.status?.chosen_model;
+    const wait = Object.hasOwn(waitingWords, c.st.why) ? waitingWords[c.st.why] : c.st.sharing === false ? "It isn't sharing right now." : "";
+    return `<div class="row"><div class="grow"><div class="label">${esc(m)}${using ? ` <span class="badge good">In use</span>` : ""}</div>
+      <div class="sub">On ${esc(c.name)}</div>${wait ? `<div class="sub">${esc(wait)}</div>` : ""}</div>
+      ${using ? "" : `<button data-act="useElsewhere" data-name="${esc(m)}">Use</button>`}</div>`;
+  }));
+  return rows.length ? `<div class="group-title">On your other computers</div><div class="group">${rows.join("")}</div>` : "";
+}
+
 // Where a model runs and how fast it answers. Member names come from other
 // computers, so they are escaped. "none" and unknown models show nothing.
 const whereOf = (name) => (S?.where || []).find((w) => w.name === name) || null;
@@ -322,7 +343,7 @@ function askedBy(app) {
 
 function tabModels() {
   if (!S.status?.ollama?.ok) {
-    return `<div class="group-title">AI engine</div>` + engineCard() + biggerSection();
+    return elsewhereSection() + `<div class="group-title">AI engine</div>` + engineCard() + biggerSection();
   }
   const ms = installed();
   const cur = inUse();
@@ -334,13 +355,15 @@ function tabModels() {
     out += `<div class="group-title">Model in use</div><div class="group"><div class="row"><div class="grow">
         <select data-act="setDefault" style="width:100%">${(bigger()?.models || []).filter((m) => m.installed).map((m) =>
           `<option value="${esc(m.name)}" ${m.name === bigger().in_use ? "selected" : ""}>${esc(m.title)}</option>`).join("")}${ms.map((m) =>
-          `<option value="${esc(m.name)}" ${!bigger()?.in_use && m.name === cur?.name ? "selected" : ""}>${esc(tierLabel(m.name))}</option>`).join("")}</select>
+          `<option value="${esc(m.name)}" ${!bigger()?.in_use && m.name === cur?.name ? "selected" : ""}>${esc(tierLabel(m.name))}</option>`).join("")}${modelsElsewhere().flatMap((c) => c.models.map((m) =>
+          `<option value="${esc(m)}" ${m === S.status?.chosen_model ? "selected" : ""}>${esc(m)} · on ${esc(c.name)}</option>`)).join("")}</select>
       </div></div></div>
       <p class="note">${esc([bigger()?.in_use ? "" : note, "Apps get this one unless they ask for another."].filter(Boolean).join(" "))}</p>
       <div class="group-title">On ${esc(here())}</div><div class="group">${ms.map((m) =>
         `<div class="row"><div class="grow">${esc(m.name)}${whereLine(m.name) ? `<div class="sub">${whereLine(m.name)}</div>` : ""}</div><div class="value">${sizeOf(m.size_bytes)}</div>
           <button class="icon danger" title="Remove" data-act="deleteModel" data-name="${esc(m.name)}">Remove</button></div>`).join("")}</div>`;
   }
+  out += elsewhereSection();
   out += downloadCard();
   if (more.length) {
     out += `<div class="group-title">Get more</div><div class="group">${more.map((c) => {
@@ -493,7 +516,7 @@ const pool = () => S?.pool || null;
 const memberWhy = { in_use: "In use", on_battery: "On battery", paused: "Paused", off: "Sharing off", rules_not_read: "Starting" };
 
 function memberState(st) {
-  if (st.away) return "Away";
+  if (st.away) return st.waking === "waking" ? "Waking up…" : st.waking === "failed" ? "Didn't wake" : "Away";
   let text = Object.hasOwn(memberWhy, st.why) ? memberWhy[st.why]
     : st.sharing === false ? "Not sharing right now"
     : st.busy > 0 ? "Ready · Answering" : "Ready";
@@ -520,6 +543,9 @@ function sharesSection() {
       : "No typing or pointer movement for a few minutes, and no full-screen app in front.", sw("only_idle", r.only_idle)),
   ];
   if (p.laptop) rows.push(`<div class="row"><div class="grow"><div class="label">Not on battery</div></div>${sw("not_on_battery", r.not_on_battery)}</div>`);
+  rows.push(row("Stay awake for your other computers", `While it's ${p.laptop ? "plugged in and " : ""}sharing. The screen can still turn off.${p.laptop ? " Keep the lid open." : ""}`, sw("stay_awake", r.stay_awake !== false)));
+  rows.push(row("Wake your other computers when you need them", "When you use a model, app or folder on one that is asleep.", sw("auto_wake", r.auto_wake !== false)));
+  rows.push(row("Run big AI models together", "For models too big for one computer. Turn it on for each computer that takes part, and only with computers you trust.", sw("combine", r.combine)));
   rows.push(`<div class="row"><div class="grow"><div class="label">Use at most</div></div>
     <select data-act="rulePct"${off}>${[25, 50, 75, 90].map((n) => `<option value="${n}" ${r.max_memory_pct === n ? "selected" : ""}>${n}% of memory</option>`).join("")}</select></div>`);
   let status = "";
@@ -589,13 +615,15 @@ function computerMap(removable) {
       <span>${[num(m.s.cores) ? `${num(m.s.cores)} cores` : "", num(m.s.memory_gb) >= 1 ? `${Math.round(num(m.s.memory_gb))} GB` : ""].filter(Boolean).join(" · ")}</span>
       <span title="${esc(m.s.graphics || "")}">${gpu}</span>
       ${num(m.s.free_disk_gb) >= 1 ? `<span>${space(num(m.s.free_disk_gb))} free</span>` : ""}
-      <span class="state">${n ? `Running ${n} ${n === 1 ? "piece" : "pieces"}` : busy ? "Answering" : m.state}</span></div>`;
+      <span class="state">${n ? `Running ${n} ${n === 1 ? "piece" : "pieces"}` : busy ? "Answering" : m.state}${m.s.away && m.s.can_wake && m.s.waking !== "waking" ? ` <button class="link" data-act="wakeComputer" data-id="${esc(m.id)}">${m.s.waking === "failed" ? "Try again" : "Wake"}</button>` : ""}</span></div>`;
   };
+  const stuck = others.filter((m) => m.s.away && m.s.waking === "failed").map((m) => esc(m.name));
+  const wakeNote = stuck.length ? `<p class="note">Press a key on ${stuck.join(" and ")} to wake it. To wake a computer from here, it has to allow that: on a Mac, "Wake for network access" in System Settings; on Windows, "Allow this device to wake the computer" for its network adapter in Device Manager. A cable works best.</p>` : "";
   const title = all.length === 1 ? "This computer" : here.length === all.length ? `${all.length} computers, working as one` : `${here.length} of ${all.length} computers here now`;
   return `<div class="group together"><div class="label">${title}</div>
     <div class="stats">${stat(sum("cores"), "processor cores")}${sum("gpu_cores") ? stat(sum("gpu_cores"), "graphics cores") : ""}${stat(Math.round(sum("memory_gb")) + " GB", "memory")}${sum("graphics_gb") ? stat(sum("graphics_gb") + " GB", "on graphics cards") : ""}${sum("free_disk_gb") >= 1 ? stat(space(sum("free_disk_gb")), "storage free") : ""}</div>
     <div class="map">${tile(all[0])}<div class="stem"></div><div class="branches">${others.length ? others.map(tile).join("")
-      : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>`;
+      : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>${wakeNote}`;
 }
 
 // Which computers did a job, as one bar in their colours with a key.
@@ -1031,6 +1059,7 @@ const actions = {
   stopJob: (el) => act(() => call("stopJob", el.dataset.id)),
   resumeSharing: () => act(() => call("resumeSharing")),
   pauseSharing: () => act(() => call("pauseSharing")),
+  wakeComputer: (el) => act(() => call("wakeComputer", el.dataset.id)),
   removeComputer: (el) => act(() => call("removeComputer", el.dataset.id)),
   async beginJoin() {
     ui.joinError = ""; ui.joinSeenOpen = false; ui.joinFrom = ""; ui.error = "";
@@ -1132,6 +1161,7 @@ const actions = {
   get: (el) => confirmWhere(el.dataset.name, () => act(() => call("startDownload", el.dataset.name, installed().length === 0))),
   checkBigger: () => act(() => call("checkBigger")),
   cancelBigger: () => act(() => call("cancelBigger")),
+  useElsewhere: (el) => act(() => call("setDefault", el.dataset.name)),
   useBigger: (el) => act(() => call("setDefault", el.dataset.name)),
   getBigger(el) {
     const m = (bigger()?.models || []).find((x) => x.name === el.dataset.name);

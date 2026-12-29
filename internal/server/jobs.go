@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -70,6 +71,8 @@ func newJobHost(cfg Config, rt *router) *jobHost {
 	}
 	dir := filepath.Join(cfg.StateDir, "jobs")
 	h := &jobHost{cfg: cfg, rt: rt}
+	h.box.Dir = filepath.Join(cfg.StateDir, "job-code")
+	_ = os.RemoveAll(h.box.Dir) // left by the run before
 	k, err := jobs.NewKeeper(cfg.Background, dir, h.workers)
 	if err != nil {
 		rt.log("jobs are off: the folder for them cannot be made", "err", err)

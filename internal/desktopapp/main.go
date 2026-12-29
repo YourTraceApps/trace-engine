@@ -27,6 +27,7 @@ import (
 	"aigate/internal/farapps"
 	"aigate/internal/gatewaycmd"
 	"aigate/internal/jobcmd"
+	"aigate/internal/jobs"
 )
 
 type app struct {
@@ -60,6 +61,7 @@ func Main() {
 	// "traceengine --gateway" is the gateway itself. The app starts its own
 	// program this way, so it is one file with nothing to go missing.
 	if len(os.Args) >= 2 && os.Args[1] == "--gateway" {
+		jobs.UseHelper("--gateway")
 		os.Exit(gatewaycmd.Run(os.Args[2:], os.Stderr))
 	}
 	// "traceengine run program.wasm ..." gives the pool a job; the other

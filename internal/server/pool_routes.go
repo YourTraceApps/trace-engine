@@ -41,7 +41,11 @@ type poolMemberView struct {
 
 // poolStatusView is what the Computers tab shows of a member's last status.
 type poolStatusView struct {
-	Away     bool     `json:"away"`
+	Away bool `json:"away"`
+	// CanWake is whether this computer knows how to wake it, and Waking how
+	// that is going: "", "waking" or "failed".
+	CanWake  bool     `json:"can_wake"`
+	Waking   string   `json:"waking"`
 	Busy     int      `json:"busy"`
 	Models   []string `json:"models"`
 	MemoryGB float64  `json:"memory_gb"`
@@ -205,6 +209,9 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			}
 			members = append(members, poolMemberView{ID: m.ID, Name: computerName(m.ID, m.Name), Addr: m.Addr,
 				AddedAt: m.AddedAt, Status: statusView(x)})
+			if v := members[len(members)-1].Status; v.Away {
+				v.CanWake, v.Waking = n.CanWake(m.ID), n.Waking(m.ID)
+			}
 		}
 		var last, fallback any
 		if rt != nil {
@@ -291,7 +298,7 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			"fallback":      fallback,
 			"rules": map[string]any{
 				"share": rl.Share, "only_idle": rl.OnlyIdle, "not_on_battery": rl.NotOnBattery,
-				"max_memory_pct": rl.MaxMemoryPct, "paused_until": pausedUntil,
+				"max_memory_pct": rl.MaxMemoryPct, "paused_until": pausedUntil, "stay_awake": rl.StayAwake, "combine": rl.Combine, "auto_wake": rl.AutoWake,
 				"source": srcView,
 			},
 			"sharing_now": sharing,
@@ -488,6 +495,25 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 		default:
 			internal(w)
 		}
+	})
+	mux.HandleFunc("POST /admin/pool/members/{id}/wake", func(w http.ResponseWriter, r *http.Request) {
+		ms, err := cfg.Store.Members()
+		if err != nil {
+			internal(w)
+			return
+		}
+		for _, m := range ms {
+			if m.ID != r.PathValue("id") {
+				continue
+			}
+			if !n.Wake(m) {
+				poolError(w, http.StatusConflict, "cant_wake", "Wake "+m.Name+" yourself this once. This computer learns how to while the other one is awake.")
+				return
+			}
+			ok(w)
+			return
+		}
+		poolError(w, http.StatusNotFound, "not_found", "That computer isn't one of yours.")
 	})
 	mux.HandleFunc("DELETE /admin/pool/members/{id}", func(w http.ResponseWriter, r *http.Request) {
 		switch err := n.Remove(r.PathValue("id")); {

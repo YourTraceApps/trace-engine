@@ -103,6 +103,9 @@ type PoolRules struct {
 	NotOnBattery bool       `json:"not_on_battery"`
 	MaxMemoryPct int        `json:"max_memory_pct"`
 	PausedUntil  *time.Time `json:"paused_until"`
+	StayAwake    bool       `json:"stay_awake"`
+	Combine      bool       `json:"combine"`
+	AutoWake     bool       `json:"auto_wake"`
 }
 
 // SharingNow says whether this computer is taking work for the others and,
@@ -121,6 +124,9 @@ type RulesChange struct {
 	OnlyIdle     *bool `json:"only_idle,omitempty"`
 	NotOnBattery *bool `json:"not_on_battery,omitempty"`
 	MaxMemoryPct *int  `json:"max_memory_pct,omitempty"`
+	StayAwake    *bool `json:"stay_awake,omitempty"`
+	Combine      *bool `json:"combine,omitempty"`
+	AutoWake     *bool `json:"auto_wake,omitempty"`
 }
 
 // PoolAnswer is which computer answered last, and when.
@@ -319,6 +325,11 @@ func (c *Client) ApprovePool(ctx context.Context, id string) error {
 		return readError(resp)
 	}
 	return nil
+}
+
+// WakeComputer wakes one that is asleep.
+func (c *Client) WakeComputer(ctx context.Context, id string) error {
+	return c.call(ctx, http.MethodPost, "/admin/pool/members/"+url.PathEscape(id)+"/wake", nil, nil)
 }
 
 // RemoveComputer takes a computer out of the group.

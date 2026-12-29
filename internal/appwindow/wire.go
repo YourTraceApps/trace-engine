@@ -211,24 +211,40 @@ func (l *Link) Receive() (*Message, *Picture, error) {
 	}
 }
 
+const (
+	maxSide   = 1 << 14
+	maxPixels = 64 << 20 // twice an 8K screen
+)
+
 func readPicture(b []byte) (*Picture, bool) {
 	if len(b) < 18 {
 		return nil, false
 	}
 	p := &Picture{Codec: b[0], Time: math.Float64frombits(binary.BigEndian.Uint64(b[1:])),
 		Width: int(binary.BigEndian.Uint32(b[9:])), Height: int(binary.BigEndian.Uint32(b[13:]))}
+	// Another computer says these: a picture no screen has would take all
+	// the memory here.
+	if p.Width < 2 || p.Height < 2 || p.Width > maxSide || p.Height > maxSide || p.Width*p.Height > maxPixels {
+		return nil, false
+	}
 	sets := int(b[17])
+	if sets > 8 {
+		return nil, false
+	}
 	b = b[18:]
 	for range sets {
 		if len(b) < 4 {
 			return nil, false
 		}
 		n := binary.BigEndian.Uint32(b)
-		if uint64(n) > uint64(len(b)-4) {
+		if n == 0 || n > 1<<16-1 || uint64(n) > uint64(len(b)-4) {
 			return nil, false
 		}
 		p.Setup = append(p.Setup, b[4:4+n])
 		b = b[4+n:]
+	}
+	if len(b) == 0 {
+		return nil, false
 	}
 	p.Data = b
 	return p, true

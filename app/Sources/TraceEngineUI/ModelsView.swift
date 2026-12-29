@@ -64,7 +64,11 @@ public struct ModelsContent {
         public var id: String
         public var computer: String
         public var models: [String]
-        public init(id: String, computer: String, models: [String]) { self.id = id; self.computer = computer; self.models = models }
+        /// Why it can't answer now, for the person to read; "" when it can.
+        public var waiting: String
+        public init(id: String, computer: String, models: [String], waiting: String = "") {
+            self.id = id; self.computer = computer; self.models = models; self.waiting = waiting
+        }
     }
     /// Models too big for this Mac's memory, which it runs with its storage's help.
     public var bigger = BiggerModels()
@@ -363,6 +367,10 @@ public struct ModelsView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(m).lineLimit(1)
                                 Text("On \(c.computer)").font(.caption).foregroundStyle(.secondary)
+                                if !c.waiting.isEmpty {
+                                    Text(c.waiting).font(.caption).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                             Spacer()
                             use(m == inUseName, m) { confirmWhere(m) { actions.useElsewhere(m) } }

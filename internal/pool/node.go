@@ -207,6 +207,7 @@ type Node struct {
 
 	ext Extension // what this build adds to the node (extension.go)
 
+	wk wakes      // waking members that are asleep (wake.go)
 	hb heartbeats // status heartbeats and what members last said (status.go)
 
 	ph                phonePairing // the phone pairing window (phonepair.go)

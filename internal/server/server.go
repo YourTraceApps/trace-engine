@@ -9,8 +9,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -378,6 +380,7 @@ func chat(cfg Config, forward http.Handler, rt *router, w http.ResponseWriter, r
 	defer rt.running()()
 	if rt != nil && !forwarded {
 		rt.answeredBy(r.Context(), thisComputer)
+		rt.nameThis(w)
 	}
 	if asked == DefaultAlias {
 		d, err := defaultModel(cfg, r.Context())
@@ -549,6 +552,10 @@ type modelEntry struct {
 	OwnedBy string `json:"owned_by"`
 	// Name is a label to show for an online model, such as "Claude plan · sonnet".
 	Name string `json:"name,omitempty"`
+	// Computers are the ones that have the model, this one first.
+	Computers []string `json:"computers,omitempty"`
+	// Default marks the one "default" gives.
+	Default bool `json:"default,omitempty"`
 }
 
 // listModels answers /v1/models itself, so models the gateway made stay
@@ -562,15 +569,76 @@ func listModels(cfg Config, w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Object string       `json:"object"`
 		Data   []modelEntry `json:"data"`
+		// NotReady are the other computers that can't answer now, and why.
+		NotReady []notReady `json:"not_ready,omitempty"`
 	}{Object: "list", Data: []modelEntry{}}
 	def := ModelInUse(cfg.Store, cfg.Pool)
+	others := membersModels(cfg)
 	for _, m := range orderDefaultFirst(list, def) {
-		out.Data = append(out.Data, modelEntry{ID: m.Name, Object: "model", OwnedBy: "local"})
+		on := others[pool.CanonicalModel(m.Name)]
+		delete(others, pool.CanonicalModel(m.Name))
+		if cfg.Pool != nil {
+			_, name := cfg.Pool.Self()
+			on = append([]string{name}, on...)
+		}
+		out.Data = append(out.Data, modelEntry{ID: m.Name, Object: "model", OwnedBy: "local", Computers: on})
 	}
+	// What only the other computers have, so an app can ask for it by name.
+	for _, name := range slices.Sorted(maps.Keys(others)) {
+		out.Data = append(out.Data, modelEntry{ID: name, Object: "model", OwnedBy: "local", Computers: others[name]})
+	}
+	out.NotReady = notReadyNow(cfg)
 	out.Data = append(out.Data, biggerModels(cfg)...)
 	out.Data = append(out.Data, cloudModels(cfg)...)
+	for i := range out.Data {
+		out.Data[i].Default = def != "" && pool.CanonicalModel(out.Data[i].ID) == def
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// notReady is another computer that can't answer now. Why is "away", or why
+// it isn't sharing (rules.Why).
+type notReady struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+func notReadyNow(cfg Config) []notReady {
+	if cfg.Pool == nil || cfg.Pool.Paused() {
+		return nil
+	}
+	var out []notReady
+	for _, ms := range cfg.Pool.Live() {
+		switch {
+		case awake(ms):
+		case ms.Away:
+			out = append(out, notReady{ms.Member.Name, "away"})
+		default:
+			out = append(out, notReady{ms.Member.Name, string(ms.Status.Why)})
+		}
+	}
+	return out
+}
+
+// membersModels is every model the other computers could answer with now,
+// with the names of those that have it.
+func membersModels(cfg Config) map[string][]string {
+	out := map[string][]string{}
+	if cfg.Pool == nil || cfg.Pool.Paused() {
+		return out
+	}
+	for _, ms := range cfg.Pool.Live() {
+		if !awake(ms) {
+			continue
+		}
+		for _, m := range ms.Status.Models {
+			if validModel(m.Name) && fits(ms.Status, m.Name) {
+				out[m.Name] = append(out[m.Name], ms.Member.Name)
+			}
+		}
+	}
+	return out
 }
 
 // DefaultAlias is a model name apps may send to get whatever model the user

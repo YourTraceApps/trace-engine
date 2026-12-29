@@ -32,6 +32,10 @@ public struct Together: Equatable, Sendable {
         /// Pieces of jobs it is running, and questions it is answering.
         public var pieces = 0
         public var answering = false
+        /// While it is asleep: whether it can be woken from here, and whether
+        /// that was tried and didn't work.
+        public var canWake = false
+        public var didntWake = false
         public var working: Bool { pieces > 0 || answering }
 
         /// "Running 4 pieces", "Answering", or its state.
@@ -55,7 +59,8 @@ public struct Together: Equatable, Sendable {
                                     memoryGB: s?.memoryGB ?? 0, graphics: s?.graphics ?? "", graphicsGB: s?.graphicsGB ?? 0,
                                     freeDiskGB: s?.freeDiskGB ?? 0,
                                     state: s?.stateText ?? "Connecting", pieces: here ? pieces[m.id] ?? 0 : 0,
-                                    answering: here && (s?.busy ?? 0) > 0))
+                                    answering: here && (s?.busy ?? 0) > 0,
+                                    canWake: !here && s?.canWake == true && s?.waking != "waking", didntWake: !here && s?.waking == "failed"))
         }
     }
 

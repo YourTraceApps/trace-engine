@@ -199,6 +199,7 @@ func (s *storage) routes(mux *http.ServeMux) {
 			poolError(w, http.StatusNotFound, "not_a_member", "That computer isn't one of yours.")
 			return
 		}
+		s.cfg.Pool.WakeWait(r.Context(), m, wakeWait)
 		c, done, err := s.cfg.Pool.OpenFiles(r.Context(), m)
 		if err != nil {
 			status, code, words := why(err, m.Name)

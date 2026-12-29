@@ -17,6 +17,23 @@ Use whole apps on your other computers.
   drive.
 - Add a Linux server from your own computer over SSH, with nothing to do on
   the server.
+- **Jobs run about eight times faster** when they are heavy on the processor.
+  Each piece now has a process of its own.
+- The AI Models page and apps such as Trace Chat list the models on your other
+  computers, and say which computer has each one and which one answered.
+- **A computer stays awake while it shares** and is plugged in, so it's there
+  when your others need it. The screen can still turn off, and there's a switch.
+- **Wake a computer that is asleep:** it happens by itself when you use a
+  model, app or folder there, and there's a Wake button. The computer has to
+  allow waking over the network.
+- If a computer goes to sleep before it has answered, another one answers.
+- **Running one big AI model on several computers is now off until you turn it
+  on**, on each computer that takes part. If you used it in 0.3.0, turn on
+  "Run big AI models together" under Computers. It starts a helper
+  program your other computers can reach, so use it only with ones you trust.
+- Security: built with Go 1.26.12, and a bad picture from another computer
+  can't close an app's window.
+- Printers no longer show among the computers on your network.
 - Activity shows when an app was opened on another computer.
 - Opening the Mac app again shows its window, and only one copy runs at a time.
 - The log stays small.

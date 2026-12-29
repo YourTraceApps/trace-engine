@@ -7,8 +7,12 @@ import (
 	"os"
 
 	"aigate/internal/gatewaycmd"
+	"aigate/internal/jobs"
 )
 
-func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
+func main() {
+	jobs.UseHelper()
+	os.Exit(run(os.Args[1:], os.Stderr))
+}
 
 func run(args []string, stderr io.Writer) int { return gatewaycmd.Run(args, stderr) }

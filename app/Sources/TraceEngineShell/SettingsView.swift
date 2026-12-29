@@ -13,7 +13,7 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $state.settingsTab) {
-            ComputersTab(computers: state.computers, jobs: state.jobList)
+            ComputersTab(computers: state.computers, jobs: state.jobList, openModels: { state.settingsTab = .models })
                 .tabItem { Label("Computers", systemImage: "desktopcomputer") }
                 .tag(SettingsTab.computers)
             AppsTab(apps: state.everyApp)
@@ -35,7 +35,29 @@ struct SettingsView: View {
                 .tag(SettingsTab.general)
         }
         .frame(width: 580, height: 620)
-        .task { await state.modelsWindow.reload() }
+        // Again whenever the page is opened or a computer comes, goes or gets
+        // a model, so what the others have is always there.
+        .task(id: ModelsSeen(tab: state.settingsTab, computers: state.computers.pool?.members ?? [])) {
+            await state.modelsWindow.reload()
+        }
+        .task(id: state.settingsTab) {
+            guard state.settingsTab == .models else { return } // Computers keeps itself up to date
+            while !Task.isCancelled {
+                await state.computers.refresh()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+private struct ModelsSeen: Equatable {
+    let tab: SettingsTab
+    let models: [String: [String]]
+
+    init(tab: SettingsTab, computers: [PoolState.Member]) {
+        self.tab = tab
+        models = Dictionary(computers.map { ($0.id, $0.status.map { s in s.away ? [] : s.models + [s.why] } ?? []) },
+                            uniquingKeysWith: { a, _ in a })
     }
 }
 

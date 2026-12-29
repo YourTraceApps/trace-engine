@@ -28,7 +28,7 @@ func TestDefaultsLaptopAndDesktop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Rules{Share: true, OnlyIdle: true, NotOnBattery: true, MaxMemoryPct: 75}
+	want := Rules{Share: true, OnlyIdle: true, NotOnBattery: true, MaxMemoryPct: 75, StayAwake: true, AutoWake: true}
 	if got != want {
 		t.Fatalf("laptop: %+v", got)
 	}

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
@@ -128,6 +129,10 @@ func (h *windowHost) routes(mux *http.ServeMux) {
 			poolError(w, http.StatusBadRequest, "bad_request", "Say whether your other computers can use this one's apps.")
 			return
 		}
+		if *in.On && runtime.GOOS == "windows" {
+			poolError(w, http.StatusBadRequest, "not_here", "Apps can run on your Macs and Linux computers. This PC can open them from there.")
+			return
+		}
 		if extension.RefuseRules != nil && extension.RefuseRules(n, w) {
 			return
 		}
@@ -165,6 +170,7 @@ func (h *windowHost) routes(mux *http.ServeMux) {
 			if m.ID != r.PathValue("id") {
 				continue
 			}
+			n.WakeWait(r.Context(), m, wakeWait)
 			there, done, err := n.OpenWindow(r.Context(), m)
 			if err != nil {
 				var te *pool.TunnelError

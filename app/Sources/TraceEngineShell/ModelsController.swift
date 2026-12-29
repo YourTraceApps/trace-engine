@@ -192,7 +192,7 @@ final class ModelsController {
         content.elsewhere = ((try? await client.pool())?.members ?? []).compactMap { m in
             guard let s = m.status, !s.away else { return nil }
             let models = s.models.filter { !here.contains($0) }.sorted()
-            return models.isEmpty ? nil : .init(id: m.id, computer: m.name, models: models)
+            return models.isEmpty ? nil : .init(id: m.id, computer: m.name, models: models, waiting: s.waitingText)
         }
         content.elsewhereInUse = chosen.flatMap { c in content.elsewhere.contains { $0.models.contains(c) } ? c : nil }
         content.bigger = (try? await client.bigger()) ?? BiggerModels()

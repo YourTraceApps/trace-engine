@@ -272,11 +272,12 @@ public final class ComputersController {
     // MARK: What this Mac shares
 
     /// Saves at once; the tab then shows what the gateway now says.
-    func setRules(share: Bool? = nil, onlyIdle: Bool? = nil, notOnBattery: Bool? = nil, maxMemoryPct: Int? = nil) {
+    func setRules(share: Bool? = nil, onlyIdle: Bool? = nil, notOnBattery: Bool? = nil, maxMemoryPct: Int? = nil,
+                  stayAwake: Bool? = nil, combine: Bool? = nil, autoWake: Bool? = nil) {
         Task {
             do {
                 try await client.setRules(share: share, onlyIdle: onlyIdle, notOnBattery: notOnBattery,
-                                          maxMemoryPct: maxMemoryPct)
+                                          maxMemoryPct: maxMemoryPct, stayAwake: stayAwake, combine: combine, autoWake: autoWake)
                 listError = nil
             } catch {
                 listError = Self.words(error)
@@ -301,6 +302,18 @@ public final class ComputersController {
         Task {
             do {
                 try await client.resumeSharing()
+                listError = nil
+            } catch {
+                listError = Self.words(error)
+            }
+            await refresh()
+        }
+    }
+
+    func wake(_ id: String) {
+        Task {
+            do {
+                try await client.wakeComputer(id)
                 listError = nil
             } catch {
                 listError = Self.words(error)
@@ -505,10 +518,18 @@ public final class ComputersController {
 struct ComputersTab: View {
     @Bindable var computers: ComputersController
     var jobs: [Job] = []
+    var openModels: () -> Void = {}
 
     private var edition: Edition { Edition.current }
     /// False when computers are not removed here.
     private var removable: Bool { computers.pool.map { edition.removable?($0) ?? true } ?? true }
+
+    /// What to do about a computer that didn't wake.
+    private static func wakeWords(_ pool: PoolState) -> String? {
+        let names = pool.members.filter { $0.status?.away == true && $0.status?.waking == "failed" }.map(\.name)
+        guard !names.isEmpty else { return nil }
+        return "Press a key on \(names.formatted(.list(type: .and))) to wake it. To wake a computer from here, it has to allow that: on a Mac, “Wake for network access” in System Settings; on Windows, “Allow this device to wake the computer” for its network adapter in Device Manager. A cable works best."
+    }
 
     var body: some View {
         Form {
@@ -517,10 +538,12 @@ struct ComputersTab: View {
                 Section {
                     ComputerMap(together: Together(pool, jobs: jobs), remove: removable ? { machine in
                         if let member = pool.members.first(where: { $0.id == machine.id }) { computers.remove(member) }
-                    } : nil)
+                    } : nil, wake: { computers.wake($0.id) })
+                    if let words = Self.wakeWords(pool) { Text(words).font(.caption).foregroundStyle(.secondary) }
                     notes
                 }
             }
+            if let pool = computers.pool { modelsSection(pool) }
             if let pool = computers.pool, !pool.members.isEmpty { storageSection(pool) }
             NetworkSection(computers: computers)
             if let pool = computers.pool, !pool.members.isEmpty {
@@ -548,6 +571,29 @@ struct ComputersTab: View {
         .sheet(isPresented: $computers.showServer, onDismiss: { computers.endServer() }) { ServerSheet(computers: computers) }
         .sheet(isPresented: $computers.showJoin, onDismiss: { computers.endJoin() }) {
             JoinSheet(computers: computers)
+        }
+    }
+
+    /// The AI models on the other computers, and the way to use one.
+    @ViewBuilder private func modelsSection(_ pool: PoolState) -> some View {
+        let having = pool.members.filter { !($0.status?.away ?? true) && !($0.status?.models ?? []).isEmpty }
+        if !having.isEmpty {
+            Section {
+                ForEach(having) { m in
+                    HStack(spacing: 10) {
+                        Image(systemName: "cpu").foregroundStyle(.secondary).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(m.name)
+                            Text((m.status?.models ?? []).sorted().joined(separator: ", "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Button("Use a Model…", action: openModels)
+                    }
+                }
+            } header: {
+                Text("AI models on your other computers")
+            }
         }
     }
 
@@ -676,6 +722,29 @@ struct ComputersTab: View {
             }
             if pool.laptop {
                 Toggle("Not on battery", isOn: Binding(get: { pool.rules.notOnBattery }, set: { computers.setRules(notOnBattery: $0) }))
+            }
+            Toggle(isOn: Binding(get: { pool.rules.stayAwake }, set: { computers.setRules(stayAwake: $0) })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Stay awake for your other computers")
+                    Text(pool.laptop
+                         ? "While it's plugged in and sharing. The screen can still turn off. Keep the lid open."
+                         : "While it's sharing. The screen can still turn off.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: Binding(get: { pool.rules.autoWake }, set: { computers.setRules(autoWake: $0) })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Wake your other computers when you need them")
+                    Text("When you use a model, app or folder on one that is asleep.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: Binding(get: { pool.rules.combine }, set: { computers.setRules(combine: $0) })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Run big AI models together")
+                    Text("For models too big for one computer. Turn it on for each computer that takes part, and only with computers you trust.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             Picker("Use at most", selection: Binding(get: { pool.rules.maxMemoryPct }, set: { computers.setRules(maxMemoryPct: $0) })) {
                 ForEach([25, 50, 75, 90], id: \.self) { Text("\($0)% of memory").tag($0) }

@@ -8,8 +8,10 @@ public struct ComputerMap: View {
     let remove: ((Together.Machine) -> Void)?
     @Environment(\.accessibilityReduceMotion) private var still
 
-    public init(together: Together, remove: ((Together.Machine) -> Void)? = nil) {
-        self.together = together; self.remove = remove
+    private let wake: ((Together.Machine) -> Void)?
+
+    public init(together: Together, remove: ((Together.Machine) -> Void)? = nil, wake: ((Together.Machine) -> Void)? = nil) {
+        self.together = together; self.remove = remove; self.wake = wake
     }
 
     private static let tile = CGSize(width: 164, height: 120)
@@ -35,7 +37,7 @@ public struct ComputerMap: View {
                     lines(width: g.size.width)
                     if let me = together.machines.first(where: \.isThis) { place(MachineTile(machine: me, remove: nil), at: home(g.size.width)) }
                     ForEach(Array(others.enumerated()), id: \.element.id) { i, m in
-                        place(MachineTile(machine: m, remove: remove), at: spot(i, g.size.width))
+                        place(MachineTile(machine: m, remove: remove, wake: wake), at: spot(i, g.size.width))
                     }
                     if others.isEmpty { place(EmptyTile(), at: spot(0, g.size.width)) }
                 }
@@ -109,6 +111,7 @@ public struct ComputerMap: View {
 private struct MachineTile: View {
     let machine: Together.Machine
     let remove: ((Together.Machine) -> Void)?
+    var wake: ((Together.Machine) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -132,6 +135,10 @@ private struct MachineTile: View {
             HStack(spacing: 5) {
                 Circle().fill(machine.working ? Color.accentColor : machine.here && machine.state.hasPrefix("Ready") ? Theme.good : Theme.faint).frame(width: 6, height: 6)
                 Text(machine.doing).lineLimit(1).foregroundStyle(machine.working ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                if machine.canWake, let wake {
+                    Spacer(minLength: 0)
+                    Button(machine.didntWake ? "Try Again" : "Wake") { wake(machine) }.controlSize(.small)
+                }
             }
         }
         .font(.system(size: 11))

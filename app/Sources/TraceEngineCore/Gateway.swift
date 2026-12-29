@@ -378,6 +378,10 @@ public struct PoolState: Decodable, Sendable, Equatable {
     /// What a computer last said about itself; nil until it has.
     public struct Status: Decodable, Sendable, Equatable {
         public let away: Bool
+        /// While away: whether this computer knows how to wake it, and how that
+        /// is going ("", "waking" or "failed").
+        public var canWake = false
+        public var waking = ""
         public let busy: Int
         public let models: [String]
         public let memoryGB: Double
@@ -414,8 +418,21 @@ public struct PoolState: Decodable, Sendable, Equatable {
             self.why = why; self.sharing = sharing; self.fetching = fetching; self.hardware = hardware
         }
         enum CodingKeys: String, CodingKey { 
+            case canWake = "can_wake", waking
             case away, busy, models, gpu, why, sharing, fetching, hardware, cores, graphics, memoryGB = "memory_gb",
                  graphicsGB = "graphics_gb", gpuCores = "gpu_cores", freeDiskGB = "free_disk_gb"
+        }
+
+        /// Why its models can't answer now, and what changes that; "" while
+        /// they can.
+        public var waitingText: String {
+            switch why {
+            case "in_use": return "Someone is using it, so it helps once they stop. To let it help any time, turn off “Only when I'm not using it” there, in Settings › Computers."
+            case "on_battery": return "It helps once it's plugged in."
+            case "paused": return "Sharing is paused on it."
+            case "off": return "To use this, turn on sharing there, in Settings › Computers."
+            default: return sharing == false ? "It isn't sharing right now." : ""
+            }
         }
 
         /// What the Computers tab says next to the computer: its reason
@@ -424,7 +441,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
         /// computer that isn't taking work for a reason we don't know
         /// is never called Ready.
         public var stateText: String {
-            if away { return "Away" }
+            if away { return waking == "waking" ? "Waking up…" : waking == "failed" ? "Didn't wake" : "Away" }
             var text: String
             switch why {
             case "in_use": text = "In use"
@@ -444,6 +461,8 @@ public struct PoolState: Decodable, Sendable, Equatable {
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             away = try c.decodeIfPresent(Bool.self, forKey: .away) ?? false
+            canWake = try c.decodeIfPresent(Bool.self, forKey: .canWake) ?? false
+            waking = try c.decodeIfPresent(String.self, forKey: .waking) ?? ""
             busy = try c.decodeIfPresent(Int.self, forKey: .busy) ?? 0
             models = try c.decodeIfPresent([String].self, forKey: .models) ?? []
             memoryGB = try c.decodeIfPresent(Double.self, forKey: .memoryGB) ?? 0
@@ -467,14 +486,18 @@ public struct PoolState: Decodable, Sendable, Equatable {
         public let notOnBattery: Bool
         public let maxMemoryPct: Int
         public let pausedUntil: Date?
+        public let stayAwake: Bool
+        public let combine: Bool
+        public let autoWake: Bool
         public init(share: Bool = true, onlyIdle: Bool = false, notOnBattery: Bool = true,
-                    maxMemoryPct: Int = 75, pausedUntil: Date? = nil) {
+                    maxMemoryPct: Int = 75, pausedUntil: Date? = nil, stayAwake: Bool = true, combine: Bool = false, autoWake: Bool = true) {
+            self.stayAwake = stayAwake; self.combine = combine; self.autoWake = autoWake
             self.share = share; self.onlyIdle = onlyIdle; self.notOnBattery = notOnBattery
             self.maxMemoryPct = maxMemoryPct; self.pausedUntil = pausedUntil
         }
         enum CodingKeys: String, CodingKey {
             case share, onlyIdle = "only_idle", notOnBattery = "not_on_battery",
-                 maxMemoryPct = "max_memory_pct", pausedUntil = "paused_until"
+                 maxMemoryPct = "max_memory_pct", pausedUntil = "paused_until", stayAwake = "stay_awake", combine, autoWake = "auto_wake"
         }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -483,6 +506,9 @@ public struct PoolState: Decodable, Sendable, Equatable {
             notOnBattery = try c.decodeIfPresent(Bool.self, forKey: .notOnBattery) ?? true
             maxMemoryPct = try c.decodeIfPresent(Int.self, forKey: .maxMemoryPct) ?? 75
             pausedUntil = try c.decodeIfPresent(Date.self, forKey: .pausedUntil)
+            stayAwake = try c.decodeIfPresent(Bool.self, forKey: .stayAwake) ?? true
+            combine = try c.decodeIfPresent(Bool.self, forKey: .combine) ?? false
+            autoWake = try c.decodeIfPresent(Bool.self, forKey: .autoWake) ?? true
         }
     }
 
@@ -1006,12 +1032,15 @@ public struct AdminClient: Sendable {
 
     /// Changes this computer's sharing rules; only what is given changes.
     public func setRules(share: Bool? = nil, onlyIdle: Bool? = nil, notOnBattery: Bool? = nil,
-                         maxMemoryPct: Int? = nil) async throws {
+                         maxMemoryPct: Int? = nil, stayAwake: Bool? = nil, combine: Bool? = nil, autoWake: Bool? = nil) async throws {
         var body: [String: any Sendable] = [:]
         if let share { body["share"] = share }
         if let onlyIdle { body["only_idle"] = onlyIdle }
         if let notOnBattery { body["not_on_battery"] = notOnBattery }
         if let maxMemoryPct { body["max_memory_pct"] = maxMemoryPct }
+        if let stayAwake { body["stay_awake"] = stayAwake }
+        if let combine { body["combine"] = combine }
+        if let autoWake { body["auto_wake"] = autoWake }
         _ = try await poolCall("PUT", "/admin/pool/rules", body: body)
     }
 
@@ -1040,6 +1069,11 @@ public struct AdminClient: Sendable {
     /// Stops this computer taking work for the others for an hour.
     public func pauseSharing() async throws { _ = try await poolCall("POST", "/admin/pool/pause") }
     public func resumeSharing() async throws { _ = try await poolCall("DELETE", "/admin/pool/pause") }
+
+    /// Wakes a computer that is asleep.
+    public func wakeComputer(_ id: String) async throws {
+        _ = try await poolCall("POST", "/admin/pool/members/\(id)/wake")
+    }
 
     public func removeComputer(_ id: String) async throws {
         _ = try await poolCall("DELETE", "/admin/pool/members/\(id)")

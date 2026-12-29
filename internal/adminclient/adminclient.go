@@ -111,7 +111,9 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 
 // Status is Ollama's state and the chat models.
 type Status struct {
-	Ollama struct {
+	// ChosenModel is the model in use, wherever it is; "" while none is chosen.
+	ChosenModel string `json:"chosen_model"`
+	Ollama      struct {
 		OK      bool   `json:"ok"`
 		Code    string `json:"code"`
 		Message string `json:"message"`

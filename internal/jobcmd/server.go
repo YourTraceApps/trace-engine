@@ -25,6 +25,7 @@ const commandUsage = `Commands for Trace Engine, for a computer with no screen:
   add                add another computer that is running join
   add you@server     put Trace Engine on a Linux server and add it, over ssh
   jobs on|off        run jobs for your other computers, or stop
+  combine on|off     run big AI models together with your other computers, or stop
   apps on|off        let your other computers use this one's apps, or stop
   storage on|off     let your other computers keep files on this one, or stop
                      (storage on <folder> to say where)
@@ -40,7 +41,7 @@ Each takes --state-dir <dir> if Trace Engine's folder isn't the usual one.
 // Has reports whether name is one of this package's commands.
 func Has(name string) bool {
 	switch name {
-	case "run", "status", "join", "add", "share", "jobs", "setup", "apps", "storage", "open", "help":
+	case "run", "status", "join", "add", "share", "jobs", "setup", "apps", "combine", "storage", "open", "help":
 		return true
 	}
 	return false
@@ -89,6 +90,11 @@ func Command(args []string, stateDir string, in io.Reader, stdout, stderr io.Wri
 				"idle":   "This computer works for your others when nobody is using it and it has power.",
 				"off":    "This computer doesn't work for your others.",
 			}[rest[0]])
+		}
+	case name == "combine" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
+		on := rest[0] == "on"
+		if err = c.SetRules(ctx, adminclient.RulesChange{Combine: &on}); err == nil {
+			fmt.Fprintln(stdout, map[string]string{"on": "This computer can run big AI models together with your others.", "off": "This computer doesn't run AI models together with your others."}[rest[0]])
 		}
 	case name == "apps" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
 		if err = c.SetWindows(ctx, rest[0] == "on"); err == nil {
