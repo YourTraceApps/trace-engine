@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -79,8 +80,20 @@ func Hash(program []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+const (
+	notAProgram = "This isn't a program the pool can run. Build it for WebAssembly (WASI)."
+	timeLimit   = "Stopped after reaching its time limit of %s."
+)
+
+func stoppedMessage(memoryMB int) string {
+	return fmt.Sprintf("The program stopped unexpectedly. It may need more than its %d MB of memory.", memoryMB)
+}
+
 // Box runs pieces. The zero value is ready to use.
 type Box struct {
+	// Dir is where helpers keep machine code. It is this Box's own.
+	Dir string
+
 	mu    sync.Mutex
 	ready []*compiled // newest last
 }
@@ -96,6 +109,7 @@ type compiled struct {
 	// pieces that start together wait for one compile instead of each
 	// doing their own.
 	first sync.Mutex
+	dir   string // machine code for helpers
 	warm  atomic.Bool
 }
 
@@ -115,17 +129,24 @@ func (b *Box) take(hash string) *compiled {
 		old := b.ready[0]
 		b.ready = b.ready[1:]
 		if old.gone = true; old.refs == 0 {
-			_ = old.cache.Close(context.Background())
+			old.close()
 		}
 	}
 	return c
+}
+
+func (c *compiled) close() {
+	_ = c.cache.Close(context.Background())
+	if c.dir != "" {
+		_ = os.RemoveAll(c.dir)
+	}
 }
 
 func (b *Box) give(c *compiled) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if c.refs--; c.refs == 0 && c.gone {
-		_ = c.cache.Close(context.Background())
+		c.close()
 	}
 }
 
@@ -159,6 +180,11 @@ func (b *Box) Run(ctx context.Context, p Piece) (Result, error) {
 
 	c := b.take(Hash(p.Program))
 	defer b.give(c)
+	if Helper != nil {
+		if res, err := b.inHelper(ctx, c, p); err != errNoHelper {
+			return res, err
+		}
+	}
 	run, cancel := context.WithTimeout(ctx, p.Timeout)
 	defer cancel()
 
@@ -177,9 +203,30 @@ func (b *Box) Run(ctx context.Context, p Piece) (Result, error) {
 		if run.Err() != nil && ctx.Err() != nil {
 			return Result{}, ctx.Err()
 		}
-		return Result{}, &Failure{Message: "This isn't a program the pool can run. Build it for WebAssembly (WASI)."}
+		return Result{}, &Failure{Message: notAProgram}
 	}
 
+	pr := newProcess(p)
+	res, err := pr.run(run, r, mod)
+	if ctx.Err() != nil {
+		return Result{}, ctx.Err()
+	}
+	if run.Err() != nil {
+		return Result{}, &Failure{Message: fmt.Sprintf(timeLimit, p.Timeout), Stderr: pr.stderr.String()}
+	}
+	return res, err
+}
+
+// process is one piece's run of its program.
+type process struct {
+	p              Piece
+	stdout, stderr *tail
+}
+
+func newProcess(p Piece) *process { return &process{p: p, stdout: &tail{}, stderr: &tail{}} }
+
+func (pr *process) run(ctx context.Context, r wazero.Runtime, mod wazero.CompiledModule) (Result, error) {
+	p := pr.p
 	in, out := newMemFS(0, 0), newMemFS(MaxOutput, MaxFiles)
 	in.readOnly = true
 	for _, f := range p.Input {
@@ -188,12 +235,11 @@ func (b *Box) Run(ctx context.Context, p Piece) (Result, error) {
 	files := wazero.NewFSConfig()
 	files = files.(sysfs.FSConfig).WithSysFSMount(in, "/in")
 	files = files.(sysfs.FSConfig).WithSysFSMount(out, "/out")
-	stdout, stderr := &tail{}, &tail{}
 	cfg := wazero.NewModuleConfig().
 		WithName("").
 		WithArgs(append([]string{"program"}, p.Args...)...).
 		WithFSConfig(files).
-		WithStdout(stdout).WithStderr(stderr).
+		WithStdout(pr.stdout).WithStderr(pr.stderr).
 		WithRandSource(rand.Reader).
 		WithSysWalltime().WithSysNanotime().
 		// The runtime's own sleep would outlast the time limit.
@@ -202,23 +248,17 @@ func (b *Box) Run(ctx context.Context, p Piece) (Result, error) {
 			defer t.Stop()
 			select {
 			case <-t.C:
-			case <-run.Done():
+			case <-ctx.Done():
 			}
 		})
 
 	began := time.Now()
-	_, err = r.InstantiateModule(run, mod, cfg) // runs the program
-	res := Result{Stdout: stdout.String(), Stderr: stderr.String(), Took: time.Since(began)}
-	if ctx.Err() != nil {
-		return Result{}, ctx.Err()
-	}
-	if run.Err() != nil {
-		return Result{}, &Failure{Message: fmt.Sprintf("Stopped after reaching its time limit of %s.", p.Timeout), Stderr: res.Stderr}
-	}
+	_, err := r.InstantiateModule(ctx, mod, cfg) // runs the program
+	res := Result{Stdout: pr.stdout.String(), Stderr: pr.stderr.String(), Took: time.Since(began)}
 	if err != nil {
 		var exit *sys.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 0 {
-			msg := "The program stopped unexpectedly. It may need more than its " + fmt.Sprint(p.MemoryMB) + " MB of memory."
+			msg := stoppedMessage(p.MemoryMB)
 			if exit != nil {
 				msg = fmt.Sprintf("The program ended with error %d.", exit.ExitCode())
 			}

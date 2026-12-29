@@ -8,8 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 )
 
 // FileName is the name of the file inside the state directory.
@@ -21,6 +24,22 @@ type contents struct {
 	Version string `json:"version"`
 }
 
+// running reports whether the gateway this names still runs. Its process
+// number alone doesn't say: after a power cut the file is still there, and
+// something else may have the number. A gateway listens on its port before
+// it writes the file, so a real one answers there.
+func (c contents) running() bool {
+	if !alive(c.PID) {
+		return false
+	}
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(c.Port)), time.Second)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
 // InUseError means another gateway that is still running owns the folder.
 type InUseError struct{ PID int }
 
@@ -30,12 +49,13 @@ func (e *InUseError) Error() string {
 
 // Write records the running gateway's port, process ID and version. A file
 // left by an earlier run is replaced; a file naming another process that is
-// still running is not, and Write returns an *InUseError.
+// still running is not, and Write returns an *InUseError. The caller already
+// listens on port, so a file with the same port is from a run that has ended.
 func Write(dir string, port int, version string) error {
 	path := filepath.Join(dir, FileName)
 	if raw, err := os.ReadFile(path); err == nil {
 		var old contents
-		if json.Unmarshal(raw, &old) == nil && old.PID != os.Getpid() && alive(old.PID) {
+		if json.Unmarshal(raw, &old) == nil && old.PID != os.Getpid() && old.Port != port && old.running() {
 			return &InUseError{PID: old.PID}
 		}
 	}
@@ -122,7 +142,7 @@ func Running(dir string) bool {
 	if json.Unmarshal(raw, &c) != nil {
 		return false
 	}
-	return alive(c.PID)
+	return c.running()
 }
 
 // PID returns the running gateway's process ID from gateway.json.

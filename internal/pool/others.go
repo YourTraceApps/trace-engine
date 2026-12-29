@@ -29,6 +29,11 @@ var otherServices = []struct {
 	{"_dosvc._tcp", false}, // Windows
 }
 
+// printerServices are what a printer announces. Many also offer _smb, as a
+// PC does. A computer can share a printer, so a device is taken for one only
+// if it says nothing else a computer would.
+var printerServices = []string{"_ipp._tcp", "_printer._tcp", "_pdl-datastream._tcp"}
+
 // Others lists computers heard on the network, by listening for what they
 // already announce. Nothing is sent to any of them.
 func (m *mdns) Others(ctx context.Context, wait time.Duration) []Other {
@@ -36,6 +41,7 @@ func (m *mdns) Others(ctx context.Context, wait time.Duration) []Other {
 	defer cancel()
 	var mu sync.Mutex
 	byHost := map[string]Other{}
+	prints, computes := map[string]bool{}, map[string]bool{}
 	var wg sync.WaitGroup
 	for _, s := range otherServices {
 		r, err := zeroconf.NewResolver(nil)
@@ -52,6 +58,7 @@ func (m *mdns) Others(ctx context.Context, wait time.Duration) []Other {
 					continue
 				}
 				mu.Lock()
+				computes[o.Host] = computes[o.Host] || s.service != "_smb._tcp"
 				if old, seen := byHost[o.Host]; (!seen && len(byHost) < maxOthers) || (seen && s.named && old.Name != o.Name) {
 					byHost[o.Host] = o
 				}
@@ -60,10 +67,32 @@ func (m *mdns) Others(ctx context.Context, wait time.Duration) []Other {
 		}()
 		_ = r.Browse(bctx, s.service, mdnsDomain, entries) // it closes entries, whatever happens
 	}
+	for _, s := range printerServices {
+		r, err := zeroconf.NewResolver(nil)
+		if err != nil {
+			continue
+		}
+		entries := make(chan *zeroconf.ServiceEntry)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for e := range entries {
+				mu.Lock()
+				if len(e.AddrIPv4) > 0 && len(prints) < maxOthers {
+					prints[pickIPv4(e.AddrIPv4).String()] = true
+				}
+				mu.Unlock()
+			}
+		}()
+		_ = r.Browse(bctx, s, mdnsDomain, entries)
+	}
 	<-bctx.Done()
 	wg.Wait()
 	out := make([]Other, 0, len(byHost))
-	for _, o := range byHost {
+	for host, o := range byHost {
+		if prints[host] && !computes[host] {
+			continue
+		}
 		out = append(out, o)
 	}
 	sort.Slice(out, func(i, j int) bool {

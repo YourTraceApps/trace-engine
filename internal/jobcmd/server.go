@@ -23,7 +23,15 @@ const commandUsage = `Commands for Trace Engine, for a computer with no screen:
   share idle         only when nobody is using it and it has power
   share off          don't work for them
   add                add another computer that is running join
+  add you@server     put Trace Engine on a Linux server and add it, over ssh
   jobs on|off        run jobs for your other computers, or stop
+  combine on|off     run big AI models together with your other computers, or stop
+  apps on|off        let your other computers use this one's apps, or stop
+  storage on|off     let your other computers keep files on this one, or stop
+                     (storage on <folder> to say where)
+  storage            the storage on your other computers, and how to open it
+  open               list the apps on your other computers
+  open <app>         use one of them here
   setup [model]      install what answers questions, and a model if named
   run <program>      give your computers a job (run --help says more)
 
@@ -33,7 +41,7 @@ Each takes --state-dir <dir> if Trace Engine's folder isn't the usual one.
 // Has reports whether name is one of this package's commands.
 func Has(name string) bool {
 	switch name {
-	case "run", "status", "join", "add", "share", "jobs", "setup", "help":
+	case "run", "status", "join", "add", "share", "jobs", "setup", "apps", "combine", "storage", "open", "help":
 		return true
 	}
 	return false
@@ -64,6 +72,8 @@ func Command(args []string, stateDir string, in io.Reader, stdout, stderr io.Wri
 		err = join(ctx, c, in, stdout)
 	case name == "add" && len(rest) == 0:
 		err = add(ctx, c, in, stdout)
+	case name == "add" && len(rest) == 1:
+		err = addServer(ctx, c, rest[0], stdout)
 	case name == "jobs" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
 		if err = c.SetJobs(ctx, rest[0] == "on"); err == nil {
 			fmt.Fprintf(stdout, "Jobs for your other computers are %s.\n", rest[0])
@@ -81,6 +91,21 @@ func Command(args []string, stateDir string, in io.Reader, stdout, stderr io.Wri
 				"off":    "This computer doesn't work for your others.",
 			}[rest[0]])
 		}
+	case name == "combine" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
+		on := rest[0] == "on"
+		if err = c.SetRules(ctx, adminclient.RulesChange{Combine: &on}); err == nil {
+			fmt.Fprintln(stdout, map[string]string{"on": "This computer can run big AI models together with your others.", "off": "This computer doesn't run AI models together with your others."}[rest[0]])
+		}
+	case name == "apps" && len(rest) == 1 && (rest[0] == "on" || rest[0] == "off"):
+		if err = c.SetWindows(ctx, rest[0] == "on"); err == nil {
+			fmt.Fprintln(stdout, map[string]string{"on": "Your other computers can use this one's apps.", "off": "Your other computers can't use this one's apps."}[rest[0]])
+		}
+	case name == "storage" && len(rest) == 0:
+		err = drives(ctx, c, stdout)
+	case name == "storage" && (len(rest) == 1 && rest[0] == "off" || len(rest) <= 2 && rest[0] == "on"):
+		err = storage(ctx, c, rest, stdout)
+	case name == "open":
+		err = openApp(ctx, c, strings.Join(rest, " "), stdout)
 	case name == "setup" && len(rest) <= 1:
 		model := ""
 		if len(rest) == 1 {

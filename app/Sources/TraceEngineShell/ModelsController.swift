@@ -134,8 +134,10 @@ final class ModelsController {
 
     /// The Models view, for embedding in setup and Settings. It is the same
     /// view as the window's, so the two cannot drift apart.
-    func embeddedView(engine: AnyView? = nil) -> some View {
-        ModelsRoot(controller: self, actions: makeActions(), engine: engine)
+    func embeddedView(engine: AnyView? = nil, tryIt: (() -> Void)? = nil) -> some View {
+        var actions = makeActions()
+        actions.tryIt = tryIt
+        return ModelsRoot(controller: self, actions: actions, engine: engine)
     }
 
     func show() {
@@ -190,7 +192,7 @@ final class ModelsController {
         content.elsewhere = ((try? await client.pool())?.members ?? []).compactMap { m in
             guard let s = m.status, !s.away else { return nil }
             let models = s.models.filter { !here.contains($0) }.sorted()
-            return models.isEmpty ? nil : .init(id: m.id, computer: m.name, models: models)
+            return models.isEmpty ? nil : .init(id: m.id, computer: m.name, models: models, waiting: s.waitingText)
         }
         content.elsewhereInUse = chosen.flatMap { c in content.elsewhere.contains { $0.models.contains(c) } ? c : nil }
         content.bigger = (try? await client.bigger()) ?? BiggerModels()

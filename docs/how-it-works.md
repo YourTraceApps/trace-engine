@@ -35,6 +35,10 @@ RPC worker; the host reaches each worker through a TLS tunnel between the
 paired computers. Up to four computers take part, each holding a share of
 the model in proportion to the memory it allows.
 
+It is off until you turn on **Run big AI models together** on each computer
+that takes part. It starts a helper program your other computers can reach, so
+turn it on only with ones you trust.
+
 Combining needs the llama.cpp helpers that the app builds ship in a `llama`
 folder beside the program.
 

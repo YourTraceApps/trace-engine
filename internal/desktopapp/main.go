@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,10 @@ import (
 	"aigate/internal/brand"
 	"aigate/internal/desktop"
 	"aigate/internal/desktopui"
+	"aigate/internal/farapps"
 	"aigate/internal/gatewaycmd"
 	"aigate/internal/jobcmd"
+	"aigate/internal/jobs"
 )
 
 type app struct {
@@ -58,12 +61,18 @@ func Main() {
 	// "traceengine --gateway" is the gateway itself. The app starts its own
 	// program this way, so it is one file with nothing to go missing.
 	if len(os.Args) >= 2 && os.Args[1] == "--gateway" {
+		jobs.UseHelper("--gateway")
 		os.Exit(gatewaycmd.Run(os.Args[2:], os.Stderr))
 	}
 	// "traceengine run program.wasm ..." gives the pool a job; the other
 	// commands are for a computer with no screen.
 	if len(os.Args) >= 2 && jobcmd.Has(os.Args[1]) {
 		os.Exit(jobcmd.Command(os.Args[1:], dir, os.Stdin, os.Stdout, os.Stderr))
+	}
+	// "traceengine --app key [page]" shows an app that runs on another
+	// computer. The app's own menu entry starts it this way.
+	if len(os.Args) >= 3 && strings.HasPrefix(os.Args[1], "--app") {
+		os.Exit(showApp(dir, os.Args[1:]))
 	}
 	// "traceengine --window settings [tab]" shows one window and exits when
 	// it closes. The tray starts these as separate processes, so a window
@@ -95,6 +104,28 @@ func Main() {
 	systray.Run(a.ready, a.exit)
 }
 
+func showApp(dir string, args []string) int {
+	ctx, c := context.Background(), adminclient.New(dir)
+	var err error
+	switch {
+	case args[0] == "--app" && len(args) <= 3:
+		page := ""
+		if len(args) == 3 {
+			page = args[2]
+		}
+		err = farapps.Show(ctx, c, dir, args[1], page)
+	case args[0] == "--app-on" && len(args) == 5:
+		err = farapps.ShowOn(ctx, c, dir, farapps.Rule{Computer: args[1], ComputerName: args[2], App: args[3], Name: args[4]})
+	default:
+		return 2
+	}
+	if err != nil {
+		tell(brand.Name, err.Error())
+		return 1
+	}
+	return 0
+}
+
 func (a *app) ready() {
 	desktopui.ApplyLoginDefault(a.dir)
 	systray.SetIcon(trayIcon())
@@ -123,6 +154,10 @@ func (a *app) startGateway() error {
 	}
 	if err := os.MkdirAll(a.dir, 0o700); err != nil {
 		return err
+	}
+	// A new log once this one is big. The one before is kept.
+	if at := filepath.Join(a.dir, "gateway.log"); func() bool { i, err := os.Stat(at); return err == nil && i.Size() > 10<<20 }() {
+		_ = os.Rename(at, at+".old")
 	}
 	log, err := os.OpenFile(filepath.Join(a.dir, "gateway.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -168,6 +203,10 @@ func (a *app) refresh() {
 	defer cancel()
 	a.mu.Lock()
 	s := desktop.State{Stopped: a.stopped, Now: time.Now(), System: a.sys}
+	for key, r := range farapps.Rules(a.dir) {
+		s.Moved = append(s.Moved, desktop.MovedApp{Key: key, Name: r.Name, Computer: r.ComputerName})
+	}
+	slices.SortFunc(s.Moved, func(x, y desktop.MovedApp) int { return strings.Compare(x.Key, y.Key) })
 	a.mu.Unlock()
 
 	if !s.Stopped {
@@ -298,6 +337,13 @@ func (a *app) handle(id string) {
 			_ = a.client.PauseSharing(ctx)
 		case "resume":
 			_ = a.client.ResumeSharing(ctx)
+		}
+	case "app":
+		if exe, err := os.Executable(); err == nil {
+			cmd := exec.Command(exe, "--app", arg)
+			if cmd.Start() == nil {
+				go cmd.Wait()
+			}
 		}
 	case "window":
 		view, tab, _ := cut(arg)

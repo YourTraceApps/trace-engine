@@ -32,6 +32,10 @@ public struct Together: Equatable, Sendable {
         /// Pieces of jobs it is running, and questions it is answering.
         public var pieces = 0
         public var answering = false
+        /// While it is asleep: whether it can be woken from here, and whether
+        /// that was tried and didn't work.
+        public var canWake = false
+        public var didntWake = false
         public var working: Bool { pieces > 0 || answering }
 
         /// "Running 4 pieces", "Answering", or its state.
@@ -55,7 +59,8 @@ public struct Together: Equatable, Sendable {
                                     memoryGB: s?.memoryGB ?? 0, graphics: s?.graphics ?? "", graphicsGB: s?.graphicsGB ?? 0,
                                     freeDiskGB: s?.freeDiskGB ?? 0,
                                     state: s?.stateText ?? "Connecting", pieces: here ? pieces[m.id] ?? 0 : 0,
-                                    answering: here && (s?.busy ?? 0) > 0))
+                                    answering: here && (s?.busy ?? 0) > 0,
+                                    canWake: !here && s?.canWake == true && s?.waking != "waking", didntWake: !here && s?.waking == "failed"))
         }
     }
 
@@ -109,8 +114,9 @@ public struct ActivityHistory: Decodable, Sendable, Equatable {
         public let at: Date
         public let answers: Int
         public let jobs: Int
+        public let uses: Int
         public var id: Date { at }
-        public init(at: Date, answers: Int, jobs: Int = 0) { self.at = at; self.answers = answers; self.jobs = jobs }
+        public init(at: Date, answers: Int, jobs: Int = 0, uses: Int = 0) { self.at = at; self.answers = answers; self.jobs = jobs; self.uses = uses }
     }
     /// Every app with something in this stretch.
     public let apps: [String]
@@ -119,11 +125,31 @@ public struct ActivityHistory: Decodable, Sendable, Equatable {
     public let bars: [Bar]
     public let total: Int
     public let jobCount: Int
+    /// Apps opened on another computer, apps added to one, and storage opened.
+    public let uses: [AppUse]
+    public let useCount: Int
 
-    public init(apps: [String], answers: [AppActivity], jobs: [Job], bars: [Bar], total: Int, jobCount: Int) {
+    public init(apps: [String], answers: [AppActivity], jobs: [Job], bars: [Bar], total: Int, jobCount: Int, uses: [AppUse] = [], useCount: Int = 0) {
+        self.uses = uses; self.useCount = useCount
         self.apps = apps; self.answers = answers; self.jobs = jobs; self.bars = bars; self.total = total; self.jobCount = jobCount
     }
-    enum CodingKeys: String, CodingKey { case apps, answers, jobs, bars, total, jobCount = "job_count" }
+    enum CodingKeys: String, CodingKey { case apps, answers, jobs, bars, total, uses, jobCount = "job_count", useCount = "use_count" }
+}
+
+/// One time the person used another computer.
+public struct AppUse: Decodable, Sendable, Equatable, Identifiable {
+    public enum Kind: String, Codable, Sendable { case app, added, storage }
+    public let id: Int
+    public let kind: Kind
+    /// "" for storage.
+    public let app: String
+    public let computer: String
+    public let began: Date
+    /// When it was closed, if that is known.
+    public let ended: Date?
+    public init(id: Int, kind: Kind, app: String, computer: String, began: Date, ended: Date? = nil) {
+        self.id = id; self.kind = kind; self.app = app; self.computer = computer; self.began = began; self.ended = ended
+    }
 }
 
 /// An app's answers in that time, and who gave them.
@@ -280,6 +306,14 @@ extension AdminClient {
     }
 
     public func clearActivity() async throws { _ = try await call("DELETE", "/admin/activity") }
+
+    /// Adds to the history that another computer was used, and returns its ID.
+    @discardableResult
+    public func used(_ kind: AppUse.Kind, app: String = "", on computer: String) async throws -> Int {
+        struct Made: Decodable { let id: Int }
+        return try JSONDecoder().decode(Made.self, from: await call("POST", "/admin/uses", json: ["kind": kind.rawValue, "app": app, "computer": computer])).id
+    }
+    public func useEnded(_ id: Int) async throws { _ = try await call("POST", "/admin/uses/\(id)/end") }
 
     /// The jobs given to this computer, newest first.
     public func jobs() async throws -> [Job] {

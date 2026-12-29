@@ -4,6 +4,7 @@
 package gatewaycmd
 
 import (
+	"aigate/internal/awake"
 	"context"
 	"errors"
 	"flag"
@@ -27,6 +28,7 @@ import (
 	"aigate/internal/engine"
 	"aigate/internal/guard"
 	"aigate/internal/jobcmd"
+	"aigate/internal/jobs"
 	"aigate/internal/llamacpp"
 	"aigate/internal/models"
 	"aigate/internal/pool"
@@ -56,6 +58,9 @@ const testFlagsEnv = "TRACE_TEST_FLAGS"
 // Commands such as "run" and "join" talk to the gateway already running
 // (internal/jobcmd).
 func Run(args []string, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == jobs.HelperArg {
+		return jobs.RunHelper(os.Stdin, os.Stdout)
+	}
 	if len(args) > 0 && jobcmd.Has(args[0]) {
 		return jobcmd.Command(args, defaultStateDir(), os.Stdin, os.Stdout, stderr)
 	}
@@ -197,6 +202,15 @@ func Run(args []string, stderr io.Writer) int {
 			ms, err := st.Members()
 			return err == nil && len(ms) == 0
 		}, 30*time.Second)
+		// A computer that sleeps can't help: stay awake while sharing.
+		go awake.Run(ctx, func() bool {
+			r, ok := watcher.Rules()
+			if !ok || !r.Share || !r.StayAwake || watcher.Reading().OnBattery || time.Now().Before(r.PausedUntil) {
+				return false
+			}
+			ms, err := st.Members()
+			return err == nil && len(ms) > 0
+		})
 	}
 	// Helpers an earlier run started and left running when it crashed
 	// would hold their ports: stop them before any new one starts. Only
@@ -240,6 +254,12 @@ func Run(args []string, stderr io.Writer) int {
 	handler = server.New(server.Config{Port: port, Upstream: up, Store: st, Log: log, AdminSecret: secret,
 		Engine: sup, Pool: poolNode, Rules: watcher, Background: ctx, Combine: combine, MemoryGB: *memoryGB, StateDir: *stateDir, Cloud: cloud.New(*stateDir), Bigger: big,
 		CanCombine: func() bool {
+			if watcher == nil {
+				return false
+			}
+			if r, ok := watcher.Rules(); !ok || !r.Combine {
+				return false
+			}
 			p, ok := llamacpp.Find(*stateDir)
 			return ok && combine != nil && llamacpp.Usable(p) == nil
 		}})

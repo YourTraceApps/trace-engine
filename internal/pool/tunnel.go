@@ -104,6 +104,8 @@ func (n *Node) closeTunnelsOfFormerMembers() {
 	if wg != nil {
 		wg.cutPeers(func(fp string) bool { return !member[fp] })
 	}
+	n.windows.open.cutPeers(func(fp string) bool { return !member[fp] })
+	n.files.open.cutPeers(func(fp string) bool { return !member[fp] })
 	n.host.mu.Lock()
 	var gone []*connGroup
 	for g, fp := range n.host.groups {
@@ -129,6 +131,8 @@ func (n *Node) closeAllTunnels() {
 	if wg != nil {
 		wg.cutAll()
 	}
+	n.windows.open.cutAll()
+	n.files.open.cutAll()
 	n.host.mu.Lock()
 	gs := make([]*connGroup, 0, len(n.host.groups))
 	for g := range n.host.groups {
@@ -254,6 +258,12 @@ func (n *Node) serveTunnel(w http.ResponseWriter, r *http.Request, peer []byte) 
 // returned connection carries raw bytes to the worker; closing it ends the
 // tunnel. ctx bounds only the opening, together with a connect timeout.
 func (n *Node) OpenTunnel(ctx context.Context, m store.Member) (net.Conn, error) {
+	return n.openUpgrade(ctx, m, "/pool/v1/rpc", TunnelProtocol)
+}
+
+// openUpgrade opens path on member m, upgraded to protocol, as OpenTunnel
+// describes.
+func (n *Node) openUpgrade(ctx context.Context, m store.Member, path, protocol string) (net.Conn, error) {
 	fail := func(status int, code, msg string, err error) (net.Conn, error) {
 		return nil, &TunnelError{Member: m.Name, Status: status, Code: code, Msg: msg, Err: err}
 	}
@@ -271,14 +281,14 @@ func (n *Node) OpenTunnel(ctx context.Context, m store.Member) (net.Conn, error)
 
 	// Until the upgrade is through, ctx ending breaks off the exchange.
 	stopWatch := context.AfterFunc(octx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
-	req, err := http.NewRequest(http.MethodGet, (&url.URL{Scheme: "https", Host: m.Addr, Path: "/pool/v1/rpc"}).String(), nil)
+	req, err := http.NewRequest(http.MethodGet, (&url.URL{Scheme: "https", Host: m.Addr, Path: path}).String(), nil)
 	if err != nil {
 		stopWatch()
 		conn.Close()
 		return fail(0, "", err.Error(), err)
 	}
 	req.Header.Set("Connection", "Upgrade")
-	req.Header.Set("Upgrade", TunnelProtocol)
+	req.Header.Set("Upgrade", protocol)
 	// Only so much is read before the 101 is parsed; after it, reads go
 	// straight to conn (withBuffered drains br first).
 	br := bufio.NewReader(io.LimitReader(conn, tunnelReplyLimit))
@@ -317,7 +327,7 @@ func (n *Node) OpenTunnel(ctx context.Context, m store.Member) (net.Conn, error)
 		}
 		return fail(resp.StatusCode, e.Error, msg, sentinel)
 	}
-	if !strings.EqualFold(resp.Header.Get("Upgrade"), TunnelProtocol) {
+	if !strings.EqualFold(resp.Header.Get("Upgrade"), protocol) {
 		conn.Close()
 		return fail(resp.StatusCode, "", "wrong upgrade", nil)
 	}

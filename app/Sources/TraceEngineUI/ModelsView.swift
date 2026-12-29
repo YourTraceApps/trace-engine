@@ -64,7 +64,11 @@ public struct ModelsContent {
         public var id: String
         public var computer: String
         public var models: [String]
-        public init(id: String, computer: String, models: [String]) { self.id = id; self.computer = computer; self.models = models }
+        /// Why it can't answer now, for the person to read; "" when it can.
+        public var waiting: String
+        public init(id: String, computer: String, models: [String], waiting: String = "") {
+            self.id = id; self.computer = computer; self.models = models; self.waiting = waiting
+        }
     }
     /// Models too big for this Mac's memory, which it runs with its storage's help.
     public var bigger = BiggerModels()
@@ -105,6 +109,8 @@ public struct ModelsActions {
     public var openKeyPage: (URL) -> Void = { _ in }
     /// Makes apps use a model on another computer.
     public var useElsewhere: (String) -> Void = { _ in }
+    /// Opens Try It. Nil where there is no place for it, as in setup.
+    public var tryIt: (() -> Void)?
 
     public init(makeDefault: @escaping (InstalledModel) -> Void, remove: @escaping (InstalledModel) -> Void,
                 download: @escaping (String) -> Void, chooseFile: @escaping () -> Void, cancel: @escaping () -> Void,
@@ -166,6 +172,16 @@ public struct ModelsView: View {
             inUseCard
             jobSection
             if let engine { Section { engine } }
+            if let tryIt = actions.tryIt {
+                Section {
+                    LabeledContent {
+                        Button("Try It…", action: tryIt).controlSize(.small)
+                    } label: {
+                        Text("Try it")
+                        Text("Ask the AI a question, or give your computers a quick job.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
 
             if !content.installed.isEmpty {
                 Section {
@@ -351,6 +367,10 @@ public struct ModelsView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(m).lineLimit(1)
                                 Text("On \(c.computer)").font(.caption).foregroundStyle(.secondary)
+                                if !c.waiting.isEmpty {
+                                    Text(c.waiting).font(.caption).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
                             Spacer()
                             use(m == inUseName, m) { confirmWhere(m) { actions.useElsewhere(m) } }
@@ -480,6 +500,7 @@ public struct ModelsView: View {
                             if c.name == content.suitsThisMac { tag("Suits this Mac", .green) }
                         }
                         Text("\(c.tier) · \(c.note)").font(.caption).foregroundStyle(.secondary)
+                        if !fits { Text("Needs \(c.minMemoryGB) GB of memory. This Mac has \(content.memoryGB) GB.").font(.caption).foregroundStyle(.secondary) }
                         whereLine(c.name)
                     }
                     Spacer()
@@ -497,6 +518,7 @@ public struct ModelsView: View {
         } header: {
             Text("Add a model to this Mac")
         } footer: {
+            if busy { Text("One download at a time. The others are ready when it finishes.").font(.caption).foregroundStyle(.secondary) }
             if showAdvanced {
                 Text("Searching sends only your search words.").font(.caption).foregroundStyle(.secondary)
             }

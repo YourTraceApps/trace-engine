@@ -23,6 +23,7 @@ import (
 	"aigate/internal/adminclient"
 	"aigate/internal/brand"
 	"aigate/internal/desktop"
+	"aigate/internal/farapps"
 
 	"rsc.io/qr"
 )
@@ -39,7 +40,11 @@ type Bridge struct {
 	// one ("" for none).
 	OpenWindow func(view, tab string)
 
+	// Start runs this program again with other arguments, for a window.
+	Start func(args ...string) error
+
 	mu          sync.Mutex
+	farApps     *farapps.Apps
 	sys         *adminclient.System
 	approve     ApproveState
 	cancel      context.CancelFunc
@@ -555,6 +560,11 @@ func (b *Bridge) CancelHello() {
 		b.helloCancel()
 	}
 	b.hello.Active = false
+}
+
+// WakeComputer wakes one that is asleep.
+func (b *Bridge) WakeComputer(id string) error {
+	return words(b.do(func(c context.Context) error { return b.Client.WakeComputer(c, id) }))
 }
 
 // RemoveComputer takes a computer out of the group.

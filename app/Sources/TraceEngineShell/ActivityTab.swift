@@ -11,10 +11,11 @@ struct ActivityTab: View {
     /// An app shown open from the start, for the preview tool.
     var opened: String?
     @State private var allJobs = false
+    @State private var allUses = false
     @State private var clearing = false
 
     private var history: ActivityHistory { state.history ?? .init(apps: [], answers: [], jobs: [], bars: [], total: 0, jobCount: 0) }
-    private var nothing: Bool { history.answers.isEmpty && history.jobs.isEmpty }
+    private var nothing: Bool { history.answers.isEmpty && history.jobs.isEmpty && history.uses.isEmpty }
     /// The chosen app stays in the menu when it did nothing in this stretch.
     private var names: [String] {
         guard let a = state.historyApp, !history.apps.contains(a) else { return history.apps }
@@ -41,6 +42,15 @@ struct ActivityTab: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if !nothing { Button("Clear History…") { clearing = true }.controlSize(.small) }
+                }
+            }
+            if !history.uses.isEmpty {
+                Section("On your other computers") {
+                    ForEach(allUses ? history.uses : Array(history.uses.prefix(5))) { u in row(u) }
+                    if history.uses.count > 5 {
+                        Button(allUses ? "Show Fewer" : history.uses.count < history.useCount ? "Show the Last \(history.uses.count)" : "Show All \(history.uses.count)") { allUses.toggle() }
+                            .buttonStyle(.link)
+                    }
                 }
             }
             if !history.jobs.isEmpty {
@@ -75,7 +85,7 @@ struct ActivityTab: View {
         .confirmationDialog("Clear all activity?", isPresented: $clearing) {
             Button("Clear History", role: .destructive) { state.clearHistory() }
         } message: {
-            Text("Every answer count and finished job is forgotten. This can't be undone.")
+            Text("Every answer count, finished job and app you opened is forgotten. This can't be undone.")
         }
     }
 
@@ -83,13 +93,42 @@ struct ActivityTab: View {
         VStack(spacing: 6) {
             Image(systemName: "waveform.path.ecg").font(.system(size: 26, weight: .light)).foregroundStyle(.secondary)
             Text(state.stretch == .today ? "Nothing yet today" : "Nothing here yet").font(.system(size: 14, weight: .semibold))
-            Text("Use a connected app as you normally would. You'll see here which of your computers did the work.")
+            Text("Open an app on another computer, or use a connected app. You'll see here which of your computers did the work.")
                 .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .padding(.vertical, 18).frame(maxWidth: .infinity)
     }
 
-    private func many(_ n: Int, _ one: String) -> String { "\(n.formatted()) \(one)\(n == 1 ? "" : "s")" }
+    private func many(_ n: Int, _ one: String, _ after: String = "") -> String { "\(n.formatted()) \(one)\(n == 1 ? "" : "s")\(after.isEmpty ? "" : " ")\(after)" }
+
+    /// An app opened on another computer, one added to it, or its storage.
+    private func row(_ u: AppUse) -> some View {
+        let open = u.kind == .app && u.ended == nil && state.everyApp.running[AppsController.key(u.app)] == true
+            && history.uses.first { $0.kind == .app && $0.app == u.app }?.id == u.id
+        let what = switch u.kind {
+        case .app: "Ran on \(u.computer)"
+        case .added: "Added to \(u.computer)"
+        case .storage: "Opened in Finder"
+        }
+        let long = open ? "Open now" : u.ended.map { e -> String in
+            let s = e.timeIntervalSince(u.began)
+            return s < 60 ? "Under a minute" : Duration.seconds(s).formatted(.units(allowed: [.hours, .minutes], width: .wide, maximumUnitCount: 2))
+        }
+        return HStack(spacing: 10) {
+            Group {
+                if u.kind == .storage { Image(systemName: "externaldrive").foregroundStyle(.secondary) }
+                else if let d = state.everyApp.apps.first(where: { $0.name == u.app })?.icon, let i = NSImage(data: d) { Image(nsImage: i).resizable() }
+                else { AppIcon(name: u.app) }
+            }
+            .frame(width: 24, height: 24)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(u.kind == .storage ? "\(u.computer)’s storage" : u.app).lineLimit(1)
+                Text([what, when(u.began)].joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if let long { Text(long).font(.caption).foregroundStyle(open ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary)) }
+        }
+    }
 
     /// The totals, and a bar for each hour, day or month.
     private var summary: some View {
@@ -97,13 +136,14 @@ struct ActivityTab: View {
         let monthly = bars.count > 1 && bars[1].at.timeIntervalSince(bars[0].at) > 26 * 86400
         let unit: Calendar.Component = state.stretch == .today ? .hour : monthly ? .month : .day
         return VStack(alignment: .leading, spacing: 10) {
-            Text([history.total > 0 ? many(history.total, "answer") : nil, history.jobCount > 0 ? many(history.jobCount, "job") : nil].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+            Text([history.useCount > 0 ? many(history.useCount, "time", "on another computer") : nil, history.total > 0 ? many(history.total, "answer") : nil, history.jobCount > 0 ? many(history.jobCount, "job") : nil].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 14, weight: .semibold)).monospacedDigit()
             Chart(bars) { b in
+                BarMark(x: .value("When", b.at, unit: unit), y: .value("Apps", b.uses)).foregroundStyle(by: .value("Kind", "Other computers"))
                 BarMark(x: .value("When", b.at, unit: unit), y: .value("Answers", b.answers)).foregroundStyle(by: .value("Kind", "Answers"))
                 BarMark(x: .value("When", b.at, unit: unit), y: .value("Jobs", b.jobs)).foregroundStyle(by: .value("Kind", "Jobs"))
             }
-            .chartForegroundStyleScale(["Answers": Color.accentColor, "Jobs": Color.orange])
-            .chartLegend(history.jobCount > 0 && history.total > 0 ? .visible : .hidden)
+            .chartForegroundStyleScale(["Other computers": Color.green, "Answers": Color.accentColor, "Jobs": Color.orange])
+            .chartLegend([history.jobCount, history.total, history.useCount].count { $0 > 0 } > 1 ? .visible : .hidden)
             .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) }
             .frame(height: 110)
         }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,8 +71,13 @@ func TestRefusesFileOfLiveProcess(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "gateway.json")
 	other := os.Getppid() // the test runner's parent: alive, and not us
-	os.WriteFile(path, []byte(fmt.Sprintf(`{"port":1,"pid":%d,"version":"0.1.0"}`, other)), 0o600)
-	err := runfile.Write(dir, 47631, "0.1.0")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	os.WriteFile(path, []byte(fmt.Sprintf(`{"port":%d,"pid":%d,"version":"0.1.0"}`, ln.Addr().(*net.TCPAddr).Port, other)), 0o600)
+	err = runfile.Write(dir, 47631, "0.1.0")
 	var inUse *runfile.InUseError
 	if !errors.As(err, &inUse) || inUse.PID != other {
 		t.Fatalf("got %v", err)

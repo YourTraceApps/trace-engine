@@ -33,6 +33,19 @@ open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Easier installs for servers.** A `.deb`, a container image, a Homebrew
   formula. `packaging/server/install.sh` shows what each has to do.
 
+## Support for a specific app
+
+Any app with a window can run on another computer today. Some need more than
+a window: dictation has to hear you, start from a key you press in any app,
+and type where you are. That is what app support adds, one app at a time.
+
+It lives on the
+[`app-support`](https://github.com/YourTraceApps/trace-engine/tree/app-support)
+branch, with [Handy](https://handy.computer) as the first and a
+[guide to adding another](https://github.com/YourTraceApps/trace-engine/blob/app-support/docs/app-support.md).
+Good ones to try next: other dictation apps, clipboard managers, launchers,
+screenshot tools and calls.
+
 ## Large: talk to us first
 
 - **Connect over Tailscale, or something like it.** Computers find each other
@@ -51,8 +64,6 @@ open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Always-on services.** Keep a program such as a database or an automation
   tool running on one of your computers, and start it on another if that one
   goes away. Its data has to move with it, which is the hard part.
-- **Another computer's disk.** Start with a button that opens its built-in
-  file sharing. Never move someone's only copy of a file.
 - **Container jobs.** Jobs are sealed WebAssembly programs today. Containers
   would run almost anything, but need limits as firm as the ones in
   `internal/jobs/box.go`, and their own switch.

@@ -14,7 +14,7 @@
 
 </div>
 
-![Four computers connected in Trace Engine, sharing a job of 2,400 photos](docs/images/hero.png)
+![Four computers connected in Trace Engine. Blender and Xcode run on the Mac mini, and Firefox on the home server, each used from this Mac](docs/images/hero.png)
 
 <sub>The app's own screens, with example computers.</sub>
 
@@ -22,14 +22,16 @@ More computer, from the computers you already own. Connect a Mac mini, a PC or
 a Linux server with a short code. What your apps ask
 for then runs on whichever computer is free, or several at once. You can always see where each one ran.
 
-This is the first version. [The roadmap](ROADMAP.md) says where it's going
-next, starting with using whole apps on another computer.
+You can also choose which computer each of your apps runs on, and use it from
+the one in front of you. [The roadmap](ROADMAP.md) says where it's going next.
 
 ## What it does
 
 | Feature | What you get |
 |---|---|
 | **Adds your computers together** | One picture of the processors, graphics, memory and free storage you own, and what each computer is doing. |
+| **Runs your apps on another computer** | Choose where each app runs. Its window opens on your computer, and the other one does the work. |
+| **Keeps files on another computer** | Turn on a folder there, and open it from yours like a drive. |
 | **Shares out big jobs** | An app, or a program of your own, can give Trace Engine many files to work through. Every free computer takes some. Each job runs sealed off from your files and the network. |
 | **Runs AI models** | Recommends one for your memory, and sends each question to the best computer that's free. |
 | **Runs bigger models** | Up to four computers can hold one model between them. One computer can also use its storage to run a model larger than its memory. |
@@ -53,16 +55,50 @@ On Linux, `amd64` is for Intel and AMD chips and `arm64` is for ARM ones.
 `SHA256SUMS.txt` lists each file's checksum.
 
 > [!NOTE]
-> This is the first version. If something doesn't work on your computers,
+> Trace Engine is new. If something doesn't work on your computers,
 > please [open an issue](https://github.com/YourTraceApps/trace-engine/issues/new/choose).
 
 ### On a Linux server
+
+Add it from your own computer, over the SSH login you already use. There is
+nothing to do on the server. In the Mac app: **Settings › Computers › Add a
+Server…**. In a terminal:
+
+```sh
+trace-engine add you@server
+```
+
+Or on the server itself:
 
 ```sh
 trace-engine join           # add it to your other computers
                             # (run trace-engine add on the other, if it has no screen either)
 trace-engine share always   # work for them whenever it's on
 ```
+
+### Run an app on another computer
+
+Open **Settings › Apps** and choose a computer beside the app. From then on it
+opens there, from its usual icon, with its window on yours. Apps run on a Mac
+or a Linux computer, a server with no screen included, and a Linux one can add
+the app for you. An app starts fresh there, so sign in to it once.
+
+On a Mac that runs apps for the others, turn on **Let my other computers use
+this Mac's apps** there first. Your other computers can then open any app on it,
+a terminal included, and use it as you would, so connect only computers you own.
+
+![Apps: Blender and Xcode on a Mac mini, Firefox, LibreOffice and Obsidian on a home server, all opened from this Mac](docs/images/apps.png)
+
+### Keep files on another computer
+
+Each computer can offer one folder, and the others open it like a drive: in the
+Mac app, **Settings › Computers › Storage**. On a server, run
+`trace-engine storage on`, or `trace-engine storage on <folder>` to choose
+where. It is off until you turn it on, or add a server with **Add a Server**,
+which turns on its apps and storage for you. Nothing outside the folder can be
+reached. A deleted file stays in `.trace-deleted` there for 30 days, and so does
+the old copy when you save over one that is more than ten minutes old.
+This is a place to keep files, not a backup: each is on one computer only.
 
 ### Build it yourself
 
@@ -113,18 +149,19 @@ and the same steps in Python and TypeScript.
 
 ## Run a job
 
-Apps you allow can share big jobs between your computers. You can too, from the
-command line, with a program of your own built for WebAssembly or the photo
-shrinker that comes with Trace Engine:
+Have thousands of files to work through? Give Trace Engine a program and a
+folder, and every free computer takes some: search years of papers, clean up
+data, or check a pile of logs. The program is your own, built for WebAssembly,
+so one build runs on every computer. Apps you allow can do the same.
 
 ```sh
-trace-engine run photos --each photos/*.jpg --out smaller   # Linux server
+trace-engine run search.wasm --each papers/*.txt --out found   # Linux server
 ```
 
 **Settings › Activity** shows which computer did what, today or as far back as
 you like.
 
-![Activity: a week of answers and jobs, a job of 2,400 photos shared between four computers](docs/images/activity.png)
+![Activity: a week of apps used on other computers, answers and jobs](docs/images/activity.png)
 
 [More about jobs](docs/jobs.md)
 

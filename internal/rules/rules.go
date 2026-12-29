@@ -40,6 +40,15 @@ type Rules struct {
 	NotOnBattery bool      `json:"not_on_battery"`
 	MaxMemoryPct int       `json:"max_memory_pct"`
 	PausedUntil  time.Time `json:"paused_until"`
+	// StayAwake keeps this computer from sleeping by itself while it shares
+	// and has power (package awake). Always the owner's own choice.
+	StayAwake bool `json:"stay_awake"`
+	// Combine lets this computer run part of a model with the others, which
+	// starts a helper program they can reach. Off until its owner says so.
+	Combine bool `json:"combine"`
+	// AutoWake lets this computer wake another that is asleep when it needs
+	// it (pool.WakeWait).
+	AutoWake bool `json:"auto_wake"`
 
 	// pauseUnreadable: the saved pause time was damaged, so this computer
 	// stays paused until the rules are saved again.
@@ -52,6 +61,9 @@ const (
 	keyBattery  = "rules.not_on_battery"
 	keyMemory   = "rules.max_memory_pct"
 	keyPausedTo = "rules.paused_until"
+	keyAwake    = "rules.stay_awake"
+	keyCombine  = "rules.combine"
+	keyAutoWake = "rules.auto_wake" // also read by package pool
 )
 
 func validPct(p int) bool {
@@ -97,6 +109,9 @@ type Set struct {
 	OnlyIdle     *bool `json:"only_idle,omitempty"`
 	NotOnBattery *bool `json:"not_on_battery,omitempty"`
 	MaxMemoryPct *int  `json:"max_memory_pct,omitempty"`
+	StayAwake    *bool `json:"stay_awake,omitempty"`
+	Combine      *bool `json:"combine,omitempty"`
+	AutoWake     *bool `json:"auto_wake,omitempty"`
 }
 
 // Source is what something outside this computer says about its rules:
@@ -113,7 +128,7 @@ type Source func() (suggested Set, set *Set)
 // suggestion, else the built-in default, so an owner's choice always
 // stays. The pause is this computer's own either way.
 func LoadFrom(st *store.Store, hasBattery bool, suggested Set, set *Set) (Rules, Sources, error) {
-	m, err := st.Settings(keyShare, keyIdle, keyBattery, keyMemory, keyPausedTo)
+	m, err := st.Settings(keyShare, keyIdle, keyBattery, keyMemory, keyPausedTo, keyAwake, keyCombine, keyAutoWake)
 	if err != nil {
 		return Rules{}, Sources{}, err
 	}
@@ -145,6 +160,9 @@ func LoadFrom(st *store.Store, hasBattery bool, suggested Set, set *Set) (Rules,
 	}
 	var r Rules
 	var src Sources
+	r.StayAwake = m[keyAwake] != "false"
+	r.Combine = m[keyCombine] == "true"
+	r.AutoWake = m[keyAutoWake] != "false"
 	r.Share, src.Share = pickBool(first.Share, second.Share, true)
 	r.OnlyIdle, src.OnlyIdle = pickBool(first.OnlyIdle, second.OnlyIdle, hasBattery)
 	r.NotOnBattery, src.NotOnBattery = pickBool(first.NotOnBattery, second.NotOnBattery, true)
@@ -196,6 +214,9 @@ func save(st *store.Store, r Rules, afterWrite func(n int) error) error {
 			{keyBattery, strconv.FormatBool(r.NotOnBattery)},
 			{keyMemory, strconv.Itoa(r.MaxMemoryPct)},
 			{keyPausedTo, paused},
+			{keyAwake, strconv.FormatBool(r.StayAwake)},
+			{keyCombine, strconv.FormatBool(r.Combine)},
+			{keyAutoWake, strconv.FormatBool(r.AutoWake)},
 		} {
 			if err := tx.SetSetting(kv[0], kv[1]); err != nil {
 				return err
@@ -225,7 +246,7 @@ func SaveChoice(st *store.Store, c Set, pausedUntil time.Time) error {
 	for _, b := range []struct {
 		key string
 		v   *bool
-	}{{keyShare, c.Share}, {keyIdle, c.OnlyIdle}, {keyBattery, c.NotOnBattery}} {
+	}{{keyShare, c.Share}, {keyIdle, c.OnlyIdle}, {keyBattery, c.NotOnBattery}, {keyAwake, c.StayAwake}, {keyCombine, c.Combine}, {keyAutoWake, c.AutoWake}} {
 		if b.v != nil {
 			kvs = append(kvs, [2]string{b.key, strconv.FormatBool(*b.v)})
 		}

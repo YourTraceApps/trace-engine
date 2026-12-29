@@ -160,6 +160,10 @@ func inhibitedFrom(run func() (string, error)) bool {
 	return true
 }
 
+// InhibitWho is the name this app's own request to stay awake goes by
+// (package awake); it is no sign of someone using the computer.
+const InhibitWho = "Trace Engine"
+
 var inhibitWhats = map[string]bool{
 	"shutdown": true, "sleep": true, "idle": true,
 	"handle-power-key": true, "handle-suspend-key": true,
@@ -188,6 +192,9 @@ func parseInhibitList(out string) bool {
 		return true
 	}
 	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), InhibitWho+" ") {
+			continue
+		}
 		f := strings.Fields(line)
 		for i := 1; i+4 < len(f); i++ {
 			if !isNum(f[i]) || !isNum(f[i+2]) || !isWhat(f[i+4]) {

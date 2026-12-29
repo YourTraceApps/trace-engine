@@ -6,12 +6,15 @@ cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 APP="$ROOT/build/Trace Engine.app"
 
-(cd app && swift build -c release --product TraceEngine)
+(cd app && swift build -c release --product TraceEngine && swift build -c release --product TraceEngineWindowApp)
 BIN=$(cd app && swift build -c release --product TraceEngine --show-bin-path)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/TraceEngine" "$APP/Contents/MacOS/TraceEngine"
+# What an app on another computer is shown by, as an app of its own.
+mkdir -p "$APP/Contents/Helpers"
+cp "$BIN/TraceEngineWindowApp" "$APP/Contents/Helpers/"
 # Sparkle (updates) lives in Contents/Frameworks.
 mkdir -p "$APP/Contents/Frameworks"
 cp -R "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/"
@@ -60,7 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>CFBundleExecutable</key><string>TraceEngine</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>${VERSION:-0.3.0}</string>
+	<key>CFBundleShortVersionString</key><string>${VERSION:-$(sed -n 's/.*Version = "\(.*\)"/\1/p' internal/brand/brand.go)}</string>
 	<key>CFBundleVersion</key><string>${BUILD:-1}</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
@@ -69,6 +72,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<array><dict>
 		<key>CFBundleURLName</key><string>com.thomaspeel.traceengine</string>
 		<key>CFBundleURLSchemes</key><array><string>traceengine</string></array>
+	</dict><dict>
+		<key>CFBundleURLName</key><string>Web page</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array>
 	</dict></array>
 </dict>
 </plist>
@@ -78,5 +85,6 @@ PLIST
 # with the Developer ID for other Macs.
 for f in "$H"/*.dylib "$H/ggml-rpc-server" "$H/llama-server"; do codesign --force --sign - "$f"; done
 codesign --force --sign - "$APP/Contents/MacOS/gatewayd"
+codesign --force --sign - "$APP/Contents/Helpers/TraceEngineWindowApp"
 codesign --force --deep --sign - "$APP"
 echo "Built $APP"

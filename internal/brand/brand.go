@@ -9,6 +9,7 @@ const (
 	DirName = "TraceEngine"
 	// Scheme is the URL scheme that launches the app.
 	Scheme = "traceengine"
-	// Version is the gateway version.
-	Version = "0.3.0"
+	// Version is this version. The build scripts read it from here, and adding
+	// a server downloads the release with this number.
+	Version = "0.4.0"
 )

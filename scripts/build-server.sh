@@ -3,7 +3,7 @@
 # one program with no libraries to install, for Intel/AMD and ARM chips.
 set -eu
 cd "$(dirname "$0")/.."
-VERSION=${VERSION:-0.3.0}
+VERSION=${VERSION:-$(sed -n 's/.*Version = "\(.*\)"/\1/p' internal/brand/brand.go)}
 OUT=dist/server
 mkdir -p $OUT
 # A Mac's tar would add its own file details, which Linux complains about.

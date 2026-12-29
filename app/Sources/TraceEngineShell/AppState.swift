@@ -31,6 +31,8 @@ final class AppState {
     /// What apps asked lately, newest first.
     private(set) var requests: [RecentRequest] = []
     var settingsTab: SettingsTab = .computers
+    /// Opens Settings without the menu, once the menu bar icon exists.
+    @ObservationIgnored var showSettings: () -> Void = {}
     var isStopped: Bool { stopped }
     /// The user turned Trace Engine off with the switch.
     private(set) var stopped = false
@@ -52,16 +54,21 @@ final class AppState {
     let downloads: Downloads
     let tryWindow = TryController()
     let computers: ComputersController
+    /// Every app on the person's computers, and where each runs.
+    let everyApp: AppsController
 
     init() {
         let client = AdminClient(folder: folder)
         self.client = client
         downloads = Downloads(client: client)
         computers = ComputersController(client: client)
+        everyApp = AppsController(client: client, folder: folder)
         setup = SetupController(client: client, downloads: downloads)
         modelsWindow = ModelsController(client: client, downloads: downloads)
         setup.models = modelsWindow
         setup.computers = computers
+        setup.apps = everyApp
+        computers.gateway = { [weak self] in self?.gatewayBinary }
         approval.state = self
         cloudPanel.state = self
         connectPanel.state = self
@@ -104,6 +111,7 @@ final class AppState {
                 self?.setup.show()
             }
         }
+        everyApp.start()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -120,6 +128,12 @@ final class AppState {
         try? FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
         let log = folder.url.appendingPathComponent("gateway.log")
+        // A new log once this one is big. The one before is kept.
+        if let size = (try? FileManager.default.attributesOfItem(atPath: log.path))?[.size] as? Int, size > 10 << 20 {
+            let old = folder.url.appendingPathComponent("gateway.log.old")
+            try? FileManager.default.removeItem(at: old)
+            try? FileManager.default.moveItem(at: log, to: old)
+        }
         if !FileManager.default.fileExists(atPath: log.path) {
             FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
         }
@@ -142,6 +156,7 @@ final class AppState {
     /// Stops the gateway if this app started it.
     func stop() {
         pollTask?.cancel()
+        everyApp.stop()
         guard let p = process, p.isRunning else { return }
         p.terminate()
         p.waitUntilExit()
@@ -354,6 +369,8 @@ final class AppState {
         // Asked for once, by having a model: from then on a missing one is news.
         if !models.isEmpty { UserDefaults.standard.set(true, forKey: "usesAI") }
         content.usesAI = UserDefaults.standard.bool(forKey: "usesAI")
+        content.moved = everyApp.rules.filter { key, r in r.local != nil || everyApp.looking || everyApp.apps.contains { $0.id == key } }.sorted { $0.value.name.localizedStandardCompare($1.value.name) == .orderedAscending }
+            .map { key, r in .init(key: key, name: r.name, computer: r.computerName, icon: everyApp.icon(key)) }
         _ = loginTick
         content.opensAtLogin = opensAtLogin
         if let job = downloads.job {

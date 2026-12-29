@@ -21,6 +21,14 @@ CREATE TABLE IF NOT EXISTS past_jobs (
 	app     TEXT NOT NULL,
 	started INTEGER NOT NULL,
 	view    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS uses (
+	id       INTEGER PRIMARY KEY AUTOINCREMENT,
+	kind     TEXT NOT NULL,
+	app      TEXT NOT NULL,
+	computer TEXT NOT NULL,
+	began    INTEGER NOT NULL,
+	ended    INTEGER NOT NULL DEFAULT 0
 )`
 
 // answerStep is how finely answers are kept: every day starts on one of
@@ -97,13 +105,61 @@ func (s *Store) JobsSince(t time.Time) ([]PastJob, error) {
 	return out, rows.Err()
 }
 
-// ClearActivity forgets every answer, and every job but those named.
+// Use is one time the person used another computer: an app opened there, an
+// app added to it, or its storage opened.
+type Use struct {
+	ID                  int64
+	Kind, App, Computer string
+	Began, Ended        time.Time // Ended is zero when it isn't known
+}
+
+// AddUse keeps one, and returns its ID for EndUse.
+func (s *Store) AddUse(u Use) (int64, error) {
+	r, err := s.db.Exec(`INSERT INTO uses (kind, app, computer, began) VALUES (?, ?, ?, ?)`, u.Kind, u.App, u.Computer, u.Began.Unix())
+	if err != nil {
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+// EndUse says when one ended.
+func (s *Store) EndUse(id int64, at time.Time) error {
+	_, err := s.db.Exec(`UPDATE uses SET ended = ? WHERE id = ? AND ended = 0`, at.Unix(), id)
+	return err
+}
+
+// UsesSince lists those begun from a time on, newest first.
+func (s *Store) UsesSince(t time.Time) ([]Use, error) {
+	rows, err := s.db.Query(`SELECT id, kind, app, computer, began, ended FROM uses WHERE began >= ? ORDER BY began DESC, id DESC`, t.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Use
+	for rows.Next() {
+		var u Use
+		var began, ended int64
+		if err := rows.Scan(&u.ID, &u.Kind, &u.App, &u.Computer, &began, &ended); err != nil {
+			return nil, err
+		}
+		u.Began = time.Unix(began, 0)
+		if ended > 0 {
+			u.Ended = time.Unix(ended, 0)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// ClearActivity forgets every answer and use, and every job but those named.
 func (s *Store) ClearActivity(keep []string) error {
 	jobs, err := s.JobsSince(time.Unix(0, 0))
 	if err != nil {
 		return err
 	}
 	_, err = s.db.Exec(`DELETE FROM answers`)
+	_, e := s.db.Exec(`DELETE FROM uses`)
+	err = errors.Join(err, e)
 	for _, j := range jobs {
 		if !slices.Contains(keep, j.ID) {
 			_, e := s.db.Exec(`DELETE FROM past_jobs WHERE id = ?`, j.ID)

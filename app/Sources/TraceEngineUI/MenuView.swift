@@ -33,6 +33,12 @@ public struct MenuContent {
     /// While working with other computers: which one answered last
     /// ("Last answer: …"), and the note when another model stands in.
     public var lastAnswer: String?
+    /// The apps the person runs on another computer.
+    public var moved: [Moved] = []
+    public struct Moved: Equatable {
+        public let key: String, name: String, computer: String, icon: Data?
+        public init(key: String, name: String, computer: String, icon: Data?) { self.key = key; self.name = name; self.computer = computer; self.icon = icon }
+    }
     /// What this computer and the others add up to.
     public var computers: Together?
     public var fallbackNote: String?
@@ -84,11 +90,12 @@ public struct MenuActions {
     public var setOpensAtLogin: (Bool) -> Void = { _ in }
     public var pauseSharing: () -> Void = {}
     public var resumeSharing: () -> Void = {}
-    public var tryIt: (() -> Void)?
     public var checkForUpdates: (() -> Void)?
     public var remove: (ConnectedApp) -> Void
     public var showComputers: () -> Void = {}
     public var showJobs: () -> Void = {}
+    public var showApps: () -> Void = {}
+    public var openMoved: (String) -> Void = { _ in }
     public var setup: () -> Void
     public var quit: () -> Void
 
@@ -129,6 +136,17 @@ public struct MenuView: View {
             separator
             sectionHeader("Your Computers")
             iconRow("desktopcomputer", content.computers?.title ?? "This Mac", content.computers?.detail ?? "Starting…", actions.showComputers)
+            iconRow("square.grid.2x2", "Apps", "Choose which computer runs each one", actions.showApps)
+            ForEach(content.moved.prefix(5), id: \.key) { m in
+                MenuRow(action: { actions.openMoved(m.key) }) {
+                    Group {
+                        if let i = m.icon.flatMap(NSImage.init(data:)) { Image(nsImage: i).resizable() } else { Image(systemName: "app.dashed").foregroundStyle(.secondary) }
+                    }.frame(width: 18, height: 18).padding(.leading, 36)
+                    Text(m.name).lineLimit(1)
+                    Spacer()
+                    Text(m.computer).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }.help("Open \(m.name) from \(m.computer)")
+            }
             iconRow("waveform.path.ecg", "Activity", "Which computer did what", actions.showJobs)
             if let paused = content.sharingPaused {
                 MenuRow(action: paused ? actions.resumeSharing : actions.pauseSharing) {
@@ -144,9 +162,6 @@ public struct MenuView: View {
             modelSection
             poolLines
             separator
-            if let tryIt = actions.tryIt {
-                MenuRow(action: tryIt) { Text("Try It…") }
-            }
             if let check = actions.checkForUpdates {
                 MenuRow(action: check) { Text("Check for Updates…") }
             }
@@ -180,7 +195,7 @@ public struct MenuView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(Brand.name).font(.system(size: 13, weight: .semibold))
+                Text(Bundle.main.bundleIdentifier?.hasSuffix(".preview") == true ? Brand.name + " Preview" : Brand.name).font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Toggle("", isOn: Binding(get: { isRunning }, set: { actions.setRunning($0) }))
                     .toggleStyle(.switch)

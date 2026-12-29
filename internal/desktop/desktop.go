@@ -83,6 +83,26 @@ type State struct {
 	// one, nil if it could not be read.
 	Pool *adminclient.PoolState
 	Now  time.Time
+	// Moved is the apps the person runs on another computer.
+	Moved []MovedApp
+}
+
+// MovedApp is an app that runs on another computer.
+type MovedApp struct{ Key, Name, Computer string }
+
+// appsItem opens an app from another computer, or the page to choose them.
+func appsItem(s State) Item {
+	page := Item{ID: "window:settings:run", Title: "Apps…", Disabled: !s.GatewayUp}
+	if len(s.Moved) == 0 {
+		return page
+	}
+	it := Item{ID: "moved", Title: "Apps"}
+	for _, m := range s.Moved {
+		it.Children = append(it.Children, Item{ID: "app:" + m.Key, Title: m.Name + " on " + m.Computer, Disabled: !s.GatewayUp})
+	}
+	page.Title = "Choose Where Apps Run…"
+	it.Children = append(it.Children, sep(), page)
+	return it
 }
 
 // PoolLines are the lines about the computers working with this one: which
@@ -153,6 +173,7 @@ func Menu(s State) []Item {
 		out = append(out, sep())
 	}
 	out = append(out,
+		appsItem(s),
 		Item{ID: "window:try", Title: "Try It…", Disabled: !s.GatewayUp},
 		Item{ID: "window:settings", Title: "Settings…"},
 		sep())

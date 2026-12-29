@@ -9,8 +9,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +84,8 @@ type Config struct {
 	// FreeDisk is the free space, in GB, where Ollama keeps its models;
 	// models.FreeDiskGB(models.ModelsDir()) if nil.
 	FreeDisk func() float64
+
+	storage *storage // set by New
 	// CanCombine, with a Pool, says whether this computer has the programs
 	// to run a model together with others and they run here (llamacpp.Find
 	// and llamacpp.Usable). Nil: false.
@@ -112,6 +116,9 @@ var thisSystem = sync.OnceValue(models.ThisMac)
 // first, then the key check, then the body cap, then the route table and
 // the proxy.
 func New(cfg Config) http.Handler {
+	if cfg.Pool != nil {
+		cfg.storage = newStorage(cfg)
+	}
 	if cfg.Ollama == nil {
 		cfg.Ollama = ollama.New(cfg.Upstream)
 	}
@@ -237,7 +244,21 @@ func New(cfg Config) http.Handler {
 			apps.ServeHTTP(w, r)
 		}
 	})
-	return accessLog(cfg.Log, guard.Gate(cfg.Port, split))
+	logged := accessLog(cfg.Log, guard.Gate(cfg.Port, split))
+	if cfg.storage == nil {
+		return logged
+	}
+	// Files on another computer. Their names are nobody's business, so these
+	// requests are not logged; and they can be large, so they are not held
+	// in memory as the others are.
+	drive := guard.Gate(cfg.Port, http.HandlerFunc(cfg.storage.drive))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, drivePath) {
+			drive.ServeHTTP(w, r)
+			return
+		}
+		logged.ServeHTTP(w, r)
+	})
 }
 
 // upstreamError answers when Ollama cannot be reached: the models check's
@@ -359,6 +380,7 @@ func chat(cfg Config, forward http.Handler, rt *router, w http.ResponseWriter, r
 	defer rt.running()()
 	if rt != nil && !forwarded {
 		rt.answeredBy(r.Context(), thisComputer)
+		rt.nameThis(w)
 	}
 	if asked == DefaultAlias {
 		d, err := defaultModel(cfg, r.Context())
@@ -530,6 +552,10 @@ type modelEntry struct {
 	OwnedBy string `json:"owned_by"`
 	// Name is a label to show for an online model, such as "Claude plan · sonnet".
 	Name string `json:"name,omitempty"`
+	// Computers are the ones that have the model, this one first.
+	Computers []string `json:"computers,omitempty"`
+	// Default marks the one "default" gives.
+	Default bool `json:"default,omitempty"`
 }
 
 // listModels answers /v1/models itself, so models the gateway made stay
@@ -543,15 +569,76 @@ func listModels(cfg Config, w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Object string       `json:"object"`
 		Data   []modelEntry `json:"data"`
+		// NotReady are the other computers that can't answer now, and why.
+		NotReady []notReady `json:"not_ready,omitempty"`
 	}{Object: "list", Data: []modelEntry{}}
 	def := ModelInUse(cfg.Store, cfg.Pool)
+	others := membersModels(cfg)
 	for _, m := range orderDefaultFirst(list, def) {
-		out.Data = append(out.Data, modelEntry{ID: m.Name, Object: "model", OwnedBy: "local"})
+		on := others[pool.CanonicalModel(m.Name)]
+		delete(others, pool.CanonicalModel(m.Name))
+		if cfg.Pool != nil {
+			_, name := cfg.Pool.Self()
+			on = append([]string{name}, on...)
+		}
+		out.Data = append(out.Data, modelEntry{ID: m.Name, Object: "model", OwnedBy: "local", Computers: on})
 	}
+	// What only the other computers have, so an app can ask for it by name.
+	for _, name := range slices.Sorted(maps.Keys(others)) {
+		out.Data = append(out.Data, modelEntry{ID: name, Object: "model", OwnedBy: "local", Computers: others[name]})
+	}
+	out.NotReady = notReadyNow(cfg)
 	out.Data = append(out.Data, biggerModels(cfg)...)
 	out.Data = append(out.Data, cloudModels(cfg)...)
+	for i := range out.Data {
+		out.Data[i].Default = def != "" && pool.CanonicalModel(out.Data[i].ID) == def
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// notReady is another computer that can't answer now. Why is "away", or why
+// it isn't sharing (rules.Why).
+type notReady struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+func notReadyNow(cfg Config) []notReady {
+	if cfg.Pool == nil || cfg.Pool.Paused() {
+		return nil
+	}
+	var out []notReady
+	for _, ms := range cfg.Pool.Live() {
+		switch {
+		case awake(ms):
+		case ms.Away:
+			out = append(out, notReady{ms.Member.Name, "away"})
+		default:
+			out = append(out, notReady{ms.Member.Name, string(ms.Status.Why)})
+		}
+	}
+	return out
+}
+
+// membersModels is every model the other computers could answer with now,
+// with the names of those that have it.
+func membersModels(cfg Config) map[string][]string {
+	out := map[string][]string{}
+	if cfg.Pool == nil || cfg.Pool.Paused() {
+		return out
+	}
+	for _, ms := range cfg.Pool.Live() {
+		if !awake(ms) {
+			continue
+		}
+		for _, m := range ms.Status.Models {
+			if validModel(m.Name) && fits(ms.Status, m.Name) {
+				out[m.Name] = append(out[m.Name], ms.Member.Name)
+			}
+		}
+	}
+	return out
 }
 
 // DefaultAlias is a model name apps may send to get whatever model the user
@@ -730,7 +817,12 @@ func accessLog(log *slog.Logger, next http.Handler) http.Handler {
 		info := &reqInfo{}
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), infoKey{}, info)))
-		log.Info("request",
+		// The app asks for its own pages every few seconds, all day.
+		level := slog.LevelInfo
+		if sw.status < 400 && strings.HasPrefix(r.URL.Path, "/admin/") || r.URL.Path == "/" {
+			level = slog.LevelDebug
+		}
+		log.Log(r.Context(), level, "request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", sw.status,
