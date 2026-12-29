@@ -6,6 +6,7 @@ server, and what your own computer can do grows. Running AI models was the
 first example. Using whole apps on another computer is the biggest so far.
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'cScale0': '#5c7a63', 'cScaleLabel0': '#ffffff', 'cScale1': '#b8743f', 'cScaleLabel1': '#ffffff', 'cScale2': '#1d2a3f', 'cScaleLabel2': '#ffffff', 'cScale3': '#6d7688', 'cScaleLabel3': '#ffffff'}}}%%
 timeline
     0.3.0 : Connect your computers : AI models on any of them : Shared jobs
     0.4.0 : Whole apps on another computer : Storage : Add a server over SSH
