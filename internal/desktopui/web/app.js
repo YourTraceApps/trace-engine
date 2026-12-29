@@ -619,11 +619,14 @@ function computerMap(removable) {
   };
   const stuck = others.filter((m) => m.s.away && m.s.waking === "failed").map((m) => esc(m.name));
   const wakeNote = stuck.length ? `<p class="note">Press a key on ${stuck.join(" and ")} to wake it. To wake a computer from here, it has to allow that: on a Mac, "Wake for network access" in System Settings; on Windows, "Allow this device to wake the computer" for its network adapter in Device Manager. A cable works best.</p>` : "";
+  const versions = others.filter((m) => m.here && (m.s.version === "older" || m.s.version === "newer")).map((m) => `<p class="note">${m.s.version === "older"
+    ? `${esc(m.name)} has an older Trace Engine. What both versions can do still works. Update it there for the rest.`
+    : `${esc(m.name)} has a newer Trace Engine. What both versions can do still works. Update this computer for the rest.`}</p>`).join("");
   const title = all.length === 1 ? "This computer" : here.length === all.length ? `${all.length} computers, working as one` : `${here.length} of ${all.length} computers here now`;
   return `<div class="group together"><div class="label">${title}</div>
     <div class="stats">${stat(sum("cores"), "processor cores")}${sum("gpu_cores") ? stat(sum("gpu_cores"), "graphics cores") : ""}${stat(Math.round(sum("memory_gb")) + " GB", "memory")}${sum("graphics_gb") ? stat(sum("graphics_gb") + " GB", "on graphics cards") : ""}${sum("free_disk_gb") >= 1 ? stat(space(sum("free_disk_gb")), "storage free") : ""}</div>
     <div class="map">${tile(all[0])}<div class="stem"></div><div class="branches">${others.length ? others.map(tile).join("")
-      : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>${wakeNote}`;
+      : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>${wakeNote}${versions}`;
 }
 
 // Which computers did a job, as one bar in their colours with a key.

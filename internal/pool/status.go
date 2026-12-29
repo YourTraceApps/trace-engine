@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"aigate/internal/brand"
 	"aigate/internal/store"
 )
 
@@ -98,6 +99,9 @@ type Status struct {
 	// Wake is the addresses of the member's network cards, so the others
 	// can wake it (wake.go). Empty from a member on an older build.
 	Wake []string `json:"wake,omitempty"`
+	// Version is the member's Trace Engine, such as 0.4.1. Empty from 0.4.0
+	// and before.
+	Version string `json:"version,omitempty"`
 	// Extra is what the member's extension added to its status
 	// (Extension.Status). This package passes it on untouched.
 	Extra Extra `json:"-"`
@@ -207,6 +211,7 @@ func (n *Node) Status(ctx context.Context) Status {
 	n.mu.Unlock()
 	s.ID, s.Name, s.At = n.id.ID, n.id.Name, time.Now().UTC()
 	s.Wake = thisCards()
+	s.Version = brand.Version
 	if n.ext.Paused() {
 		// Paused by the extension: the others see this computer as not
 		// sharing, for the same reason as its own pause (rules.WhyPaused),
@@ -478,6 +483,7 @@ func (n *Node) takeIn(fp string, in StatusBody, addr string, now time.Time) erro
 	n.hb.live[id] = heard{status: st, at: now}
 	n.hb.mu.Unlock()
 	n.keepCards(id, st.Wake)
+	n.keepLast(id, st)
 	n.ext.HeardFrom(id, st)
 	// After the merge: phones are let through only once removals are in.
 	n.noteExchange(now)
@@ -605,6 +611,9 @@ func (n *Node) Live() []MemberStatus {
 		if routable != nil && !routable(m.ID, h.status, ok) {
 			continue
 		}
+		if !ok {
+			h.status = n.lastSaid(m.ID)
+		}
 		out = append(out, MemberStatus{Member: m, Status: h.status, Away: !ok || now.Sub(h.at) > AwayAfter})
 	}
 	return out
@@ -624,6 +633,9 @@ func (n *Node) Heard() []MemberStatus {
 	out := make([]MemberStatus, 0, len(members))
 	for _, m := range members {
 		h, ok := n.hb.live[m.ID]
+		if !ok {
+			h.status = n.lastSaid(m.ID)
+		}
 		out = append(out, MemberStatus{Member: m, Status: h.status, Away: !ok || now.Sub(h.at) > AwayAfter})
 	}
 	return out
