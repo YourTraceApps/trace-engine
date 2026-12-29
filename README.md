@@ -142,8 +142,7 @@ you like.
 
 It controls the apps that connect through it. The model runtime underneath,
 [Ollama](https://ollama.com), has its own local port that other programs on
-your computer can use. [SECURITY.md](SECURITY.md) sets out what is and isn't
-protected, and how to report a problem privately.
+your computer can use. Found a security problem? [Report it privately](https://github.com/YourTraceApps/trace-engine/security/advisories/new).
 
 ## Contributing
 
