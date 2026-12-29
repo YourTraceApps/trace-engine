@@ -7,7 +7,8 @@ Thanks for looking. Small, focused changes are the easiest to review.
 - Want something to work on? [IDEAS.md](IDEAS.md) has a list, small to large.
 - For anything larger than a fix, open an issue first and say what you want
   to change and why. It saves you writing something that cannot be merged.
-- Security problems do not go in issues. See [SECURITY.md](SECURITY.md).
+- Security problems do not go in issues. Report them
+  [privately](https://github.com/YourTraceApps/trace-engine/security/advisories/new).
 
 ## Building and checking
 
