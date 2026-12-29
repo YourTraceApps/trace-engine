@@ -482,11 +482,12 @@ func (n *Node) takeIn(fp string, in StatusBody, addr string, now time.Time) erro
 	}
 	n.hb.live[id] = heard{status: st, at: now}
 	n.hb.mu.Unlock()
-	n.keepCards(id, st.Wake)
-	n.keepLast(id, st)
 	n.ext.HeardFrom(id, st)
 	// After the merge: phones are let through only once removals are in.
 	n.noteExchange(now)
+	// Saving can be slow, and phones needn't wait for it.
+	n.keepCards(id, st.Wake)
+	n.keepLast(id, st)
 	if changed {
 		n.changed()
 	}
