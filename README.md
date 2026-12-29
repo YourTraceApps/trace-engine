@@ -170,6 +170,10 @@ client = OpenAI(base_url="http://127.0.0.1:47631/v1", api_key="sk-local-…")
 [`kit/`](kit/README.md) has a ready-made Connect Trace button for SwiftUI,
 and the same steps in Python and TypeScript.
 
+**An app with no Connect Trace button?** If it takes an OpenAI-compatible
+address and a key, open **Settings › Connected** and choose **Connect another
+app**. Name the app, then copy the address and key into it.
+
 ## Run a job
 
 Have thousands of files to work through? Give Trace Engine a program and a

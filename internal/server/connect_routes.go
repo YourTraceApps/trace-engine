@@ -365,6 +365,43 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
+	// A key made by hand, for an app with a box for an address and a key but
+	// no Connect Trace button. It is in this answer only.
+	mux.HandleFunc("POST /admin/apps", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			apierr.Write(w, http.StatusBadRequest, "invalid_request_error", "bad_body", "Send JSON with a name.")
+			return
+		}
+		name := strings.TrimSpace(in.Name)
+		if !connect.ValidName(name) {
+			apierr.Write(w, http.StatusBadRequest, "invalid_request_error", "bad_name", "Give the app a name of up to 64 letters.")
+			return
+		}
+		grants, err := cfg.Store.List()
+		if err != nil {
+			apierr.Write(w, http.StatusInternalServerError, "server_error", "state_unavailable", "Could not read connected apps.")
+			return
+		}
+		for _, g := range grants {
+			if !g.Revoked && strings.EqualFold(g.AppName, name) {
+				apierr.Write(w, http.StatusConflict, "conflict", "name_in_use",
+					"An app called "+g.AppName+" is already connected. Remove it first, or use another name.")
+				return
+			}
+		}
+		key, g, err := cfg.Store.CreateGrant(name)
+		if err != nil {
+			apierr.Write(w, http.StatusInternalServerError, "server_error", "create_failed", "Could not save the app.")
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]string{
+			"id": g.ID, "app_name": g.AppName, "key": key,
+			"address": "http://127.0.0.1:" + strconv.Itoa(cfg.Port),
+		})
+	})
 	mux.HandleFunc("GET /admin/system", func(w http.ResponseWriter, r *http.Request) {
 		sys := thisSystem()
 		out := map[string]any{"system": sys, "choices": models.Choices, "recommended": nil}

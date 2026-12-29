@@ -261,6 +261,13 @@ func (b *Bridge) Revoke(id string) error {
 	return b.do(func(c context.Context) error { return b.Client.Revoke(c, id) })
 }
 
+// AddApp makes a key for an app that has no Connect Trace button.
+func (b *Bridge) AddApp(name string) (adminclient.NewApp, error) {
+	c, cancel := ctx()
+	defer cancel()
+	return b.Client.AddApp(c, name)
+}
+
 func (b *Bridge) Approve(code string) error {
 	return b.do(func(c context.Context) error { return b.Client.Approve(c, code) })
 }

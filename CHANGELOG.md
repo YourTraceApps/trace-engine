@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- **Connect another app:** make an address and key in Settings › Connected for
+  an app that has no Connect Trace button.
+
 ## 0.4.1
 
 - A computer that was already asleep when you updated or restarted now gets a

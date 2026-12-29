@@ -69,6 +69,7 @@ func runWindow(dir, view, tab string) {
 		"te_downloadBigger":    b.DownloadBigger,
 		"te_deleteBigger":      b.DeleteBigger,
 		"te_revoke":            b.Revoke,
+		"te_addApp":            b.AddApp,
 		"te_approve":           b.Approve,
 		"te_deny":              b.Deny,
 		"te_try":               b.Try,

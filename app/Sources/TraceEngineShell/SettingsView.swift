@@ -96,6 +96,7 @@ private struct GeneralTab: View {
 private struct ConnectedTab: View {
     @Bindable var state: AppState
     @State private var open: ConnectedApp?
+    @State private var adding = false
 
     var body: some View {
         Form {
@@ -144,8 +145,19 @@ private struct ConnectedTab: View {
                 Text("Click an app to see its use and choose what it may do online.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                LabeledContent {
+                    Button("Connect…") { adding = true }
+                } label: {
+                    Text("Connect another app")
+                    Text("For an app that asks for an address and a key.")
+                }
+            }
         }
         .formStyle(.grouped)
+        .sheet(isPresented: $adding) {
+            NewAppView(add: { try await state.addApp(named: $0) }) { adding = false }
+        }
         .sheet(item: $open) { app in AppDetailSheet(state: state, app: app) { open = nil } }
     }
 }

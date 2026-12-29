@@ -193,3 +193,46 @@ func TestConnectRefusesBrowsersAndBadInput(t *testing.T) {
 		t.Errorf("grant type: %d %v", rec.Code, v)
 	}
 }
+
+// An app with no Connect Trace button gets its key from the person.
+func TestAddAppByHand(t *testing.T) {
+	c := newConnectRig(t)
+	add := func(name string, hdr map[string]string) (*httptest.ResponseRecorder, map[string]any) {
+		body, _ := json.Marshal(map[string]string{"name": name})
+		return c.req("POST", "/admin/apps", "application/json", string(body), hdr)
+	}
+	rec, v := add(" DeepChat ", admin)
+	key, _ := v["key"].(string)
+	if rec.Code != 201 || v["app_name"] != "DeepChat" || v["address"] != "http://127.0.0.1:47631" || !strings.HasPrefix(key, "sk-local-") {
+		t.Fatalf("add: %d %v", rec.Code, v)
+	}
+	withKey := map[string]string{"Authorization": "Bearer " + key}
+	if rec, _ := c.req("GET", "/v1/models", "", "", withKey); rec.Code != 200 {
+		t.Fatalf("with its key: %d", rec.Code)
+	}
+	withKey["Authorization"] = "Bearer sk-local-wrong"
+	if rec, _ := c.req("GET", "/v1/models", "", "", withKey); rec.Code != 401 {
+		t.Fatalf("with a wrong key: %d", rec.Code)
+	}
+	if rec, _ := c.req("GET", "/admin/apps", "", "", admin); strings.Contains(rec.Body.String(), key) {
+		t.Fatal("the list gives the key again")
+	}
+	if rec, _ := add("deepchat", admin); rec.Code != 409 {
+		t.Fatalf("same name: %d", rec.Code)
+	}
+	for _, name := range []string{"", "  ", "a\nb", strings.Repeat("x", 65)} {
+		if rec, _ := add(name, admin); rec.Code != 400 {
+			t.Fatalf("name %q: %d", name, rec.Code)
+		}
+	}
+	if rec, _ := add("Other", nil); rec.Code == 201 {
+		t.Fatal("made a key without the admin secret")
+	}
+	// Removed, the name can be used again.
+	if rec, _ := c.req("POST", "/admin/apps/"+v["id"].(string)+"/revoke", "", "", admin); rec.Code != 200 {
+		t.Fatalf("remove: %d", rec.Code)
+	}
+	if rec, _ := add("DeepChat", admin); rec.Code != 201 {
+		t.Fatalf("add again: %d", rec.Code)
+	}
+}

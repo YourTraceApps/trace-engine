@@ -198,6 +198,21 @@ func (c *Client) Deny(ctx context.Context, code string) error {
 	return c.call(ctx, http.MethodPost, "/admin/pending/"+code+"/deny", nil, nil)
 }
 
+// NewApp is an app connected by hand. Key is given once and cannot be read
+// again.
+type NewApp struct {
+	ID      string `json:"id"`
+	AppName string `json:"app_name"`
+	Address string `json:"address"`
+	Key     string `json:"key"`
+}
+
+// AddApp makes a key for an app that has no Connect Trace button.
+func (c *Client) AddApp(ctx context.Context, name string) (NewApp, error) {
+	var a NewApp
+	return a, c.call(ctx, http.MethodPost, "/admin/apps", map[string]string{"name": name}, &a)
+}
+
 func (c *Client) Revoke(ctx context.Context, id string) error {
 	return c.call(ctx, http.MethodPost, "/admin/apps/"+id+"/revoke", nil, nil)
 }

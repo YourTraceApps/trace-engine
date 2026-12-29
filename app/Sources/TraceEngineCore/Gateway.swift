@@ -129,6 +129,21 @@ public struct PendingRequest: Decodable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// An app connected by hand. The key is given once and can't be read again.
+public struct NewApp: Decodable, Sendable, Equatable {
+    public let appName: String
+    public let address: String
+    public let key: String
+
+    public init(appName: String, address: String, key: String) {
+        self.appName = appName
+        self.address = address
+        self.key = key
+    }
+
+    enum CodingKeys: String, CodingKey { case appName = "app_name", address, key }
+}
+
 public struct ConnectedApp: Decodable, Sendable, Equatable, Identifiable {
     public struct Usage: Decodable, Sendable, Equatable {
         public let requests: Int
@@ -1102,6 +1117,11 @@ public struct AdminClient: Sendable {
 
     public func approve(_ code: String) async throws { _ = try await call("POST", "/admin/pending/\(code)/approve") }
     public func deny(_ code: String) async throws { _ = try await call("POST", "/admin/pending/\(code)/deny") }
+    /// Makes a key for an app that has no Connect Trace button.
+    public func addApp(named name: String) async throws -> NewApp {
+        try gatewayDecoder().decode(NewApp.self, from: await call("POST", "/admin/apps", json: ["name": name]))
+    }
+
     public func revoke(_ id: String) async throws { _ = try await call("POST", "/admin/apps/\(id)/revoke") }
 }
 

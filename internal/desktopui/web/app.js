@@ -233,7 +233,7 @@ function viewSettings() {
   else body = tabApps();
   return `<div class="window"><div class="tabs">${tabs.map(([k, t]) =>
     `<button data-tab="${k}" class="${ui.tab === k ? "on" : ""}">${t}${k === "apps" && S?.pending?.length ? ` (${S.pending.length})` : ""}</button>`).join("")}</div>
-    <div class="scroll">${body}${errorLine()}</div>${ui.tab === "computers" ? computerDialogs() : ""}${ui.tab === "models" && ui.sheet ? togetherSheet() : ""}${ui.tab === "run" && ui.find ? findDialog() : ""}</div>`;
+    <div class="scroll">${body}${errorLine()}</div>${ui.tab === "computers" ? computerDialogs() : ""}${ui.tab === "models" && ui.sheet ? togetherSheet() : ""}${ui.tab === "run" && ui.find ? findDialog() : ""}${ui.tab === "apps" && ui.newApp ? newAppDialog() : ""}</div>`;
 }
 
 function tabGeneral() {
@@ -500,8 +500,29 @@ function tabApps() {
         ${String(a.id).startsWith("phone:") ? "" : `<label class="muted"><input type="checkbox" data-act="appJobs" data-id="${esc(a.id)}" ${a.jobs ? "checked" : ""}> Can run jobs</label>`}
         <button class="danger" data-act="revoke" data-id="${esc(a.id)}" data-name="${esc(a.app_name)}">Remove</button></div>`).join("")
       : `<div class="row muted">No apps yet. An app asks to connect with its Connect Trace button, and you approve it.</div>`}</div>
-    <p class="note">Removing an app cuts it off at once. It can ask to connect again.</p>`;
+    <p class="note">Removing an app cuts it off at once. It can ask to connect again.</p>
+    <div class="group" style="margin-top:14px"><div class="row"><div class="grow"><div class="label">Connect another app</div>
+      <div class="sub">For an app that asks for an address and a key.</div></div>
+      <button data-act="newApp">Connect…</button></div></div>`;
   return out;
+}
+
+// Connects an app with no Connect Trace button: the person names it, then
+// copies the address and key into it. The key is shown this once.
+function newAppDialog() {
+  const d = ui.newApp;
+  if (!d.key) return `<div class="overlay"><div class="dialog"><h2>Connect Another App</h2>
+    <p style="margin:0">Give it the app's name, so you know which one it is.</p>
+    <input type="text" id="newAppName" maxlength="64" placeholder="App name, for example DeepChat" value="${esc(d.name)}">
+    ${d.error ? `<p class="note warn" style="margin:0">${esc(d.error)}</p>` : ""}
+    <div class="actions"><button data-act="newAppDone">Cancel</button><button class="primary" data-act="newAppMake" ${d.busy ? "disabled" : ""}>Continue</button></div></div></div>`;
+  const field = (what, label, value) => `<div><div class="label">${label}</div><div class="inline"><input type="text" readonly aria-label="${label}" value="${esc(value)}">
+    <button data-act="newAppCopy" data-what="${what}">${d.copied === what ? "Copied" : "Copy"}</button></div></div>`;
+  return `<div class="overlay"><div class="dialog"><h2>Paste These Into ${esc(d.app_name)}</h2>
+    ${field("address", "Address", d.address + "/v1")}
+    ${field("key", "Key", d.key)}
+    <p class="note" style="margin:0">Choose “OpenAI compatible” in the app. If it adds /v1 to the address itself, leave that part off. The key is shown only now.</p>
+    <div class="actions"><button class="primary" data-act="newAppDone">Done</button></div></div></div>`;
 }
 
 
@@ -1004,6 +1025,18 @@ async function showActivity() {
   await refresh(true);
 }
 
+// Copies text, and says whether it worked.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the older way */ }
+  let done = false;
+  const t = document.createElement("textarea");
+  t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(t); t.select();
+  try { done = document.execCommand("copy"); } catch { /* nothing more to try */ }
+  t.remove();
+  return done;
+}
+
 function readInputs() {
   const q = document.getElementById("query"); if (q) ui.query = q.value;
   const l = document.getElementById("link"); if (l) ui.link = l.value;
@@ -1112,15 +1145,7 @@ const actions = {
   async copyPhoneLink() {
     const link = pool()?.phone_pairing?.url;
     if (!link) return;
-    let done = false;
-    try { await navigator.clipboard.writeText(link); done = true; } catch { /* try the older way */ }
-    if (!done) {
-      const t = document.createElement("textarea");
-      t.value = link; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;left:-9999px;top:0";
-      document.body.appendChild(t); t.select();
-      try { done = document.execCommand("copy"); } catch { /* nothing more to try */ }
-      t.remove();
-    }
+    const done = await copyText(link);
     ui.copied = done;
     render();
     if (done) setTimeout(() => { ui.copied = false; render(); }, 2000);
@@ -1182,6 +1207,22 @@ const actions = {
   revoke(el) {
     if (confirm(`Remove ${el.dataset.name}? It will need to ask again to use Trace Engine.`)) act(() => call("revoke", el.dataset.id));
   },
+  newApp() { ui.newApp = { name: "" }; render(); document.getElementById("newAppName")?.focus(); },
+  newAppDone() { ui.newApp = null; refresh(true); },
+  async newAppMake() {
+    const d = ui.newApp;
+    if (!d || d.busy || d.key) return;
+    d.name = document.getElementById("newAppName")?.value.trim() || "";
+    if (!d.name) { d.error = "Type the app's name."; render(); return; }
+    d.busy = true; d.error = ""; render();
+    try { Object.assign(d, await call("addApp", d.name)); }
+    catch (e) { d.error = String(e?.message || e || "Trace Engine couldn't finish that. Try again."); }
+    d.busy = false; render();
+  },
+  async newAppCopy(el) {
+    const d = ui.newApp, what = el.dataset.what;
+    if (await copyText(what === "key" ? d.key : d.address + "/v1")) { d.copied = what; render(); }
+  },
   approve: (el) => act(() => call("approve", el.dataset.code)),
   deny: (el) => act(() => call("deny", el.dataset.code)),
   search: runSearch,
@@ -1235,6 +1276,7 @@ document.addEventListener("change", (e) => {
 document.addEventListener("input", (e) => {
   if (e.target.id === "farSearch") { ui.farSearch = e.target.value; render(); }
   if (e.target.id === "findText" && ui.find) { ui.find.typed = e.target.value; runFind(); }
+  if (e.target.id === "newAppName" && ui.newApp) ui.newApp.name = e.target.value;
 });
 
 document.addEventListener("toggle", (e) => {
@@ -1265,6 +1307,11 @@ document.addEventListener("keydown", (e) => {
   }
   if (ui.find) {
     if (e.key === "Escape") actions.findCancel();
+    return;
+  }
+  if (ui.newApp) {
+    if (e.key === "Escape") actions.newAppDone();
+    if (e.key === "Enter" && e.target.id === "newAppName") { e.preventDefault(); actions.newAppMake(); }
     return;
   }
   if (ui.join || ui.add) {

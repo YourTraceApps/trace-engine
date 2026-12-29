@@ -9,6 +9,11 @@ on the user's own computers unless they choose an online model themselves.
 This guide is for desktop apps and scripts on macOS, Windows and Linux. Websites cannot connect:
 Trace Engine refuses any request that comes from a web page.
 
+Does your app already take an OpenAI-compatible address and key? Then it works
+with no new code: people open **Settings › Connected › Connect another app** in
+Trace Engine, name your app, and paste the address and key it gives them. The
+button below saves them that step.
+
 ## What the user sees
 
 1. They click **Connect Trace** in your app.

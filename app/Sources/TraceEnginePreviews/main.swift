@@ -150,6 +150,9 @@ MainActor.assumeIsolated {
     renderForm(ModelsView(content: models, actions: actions), "models-online", size: NSSize(width: 580, height: 900))
     renderForm(OnlineEditView(online: models.online[1], offers: { _ in ["gpt-5.5", "gpt-5.5-mini", "gpt-5", "gpt-4.1", "o4"] },
                               save: { _, _ in nil }, done: {}), "online-edit", size: NSSize(width: 460, height: 560))
+    let newApp = NewApp(appName: "DeepChat", address: "http://127.0.0.1:47631", key: "sk-local-example-key-shown-only-once")
+    renderForm(NewAppView(add: { _ in newApp }, done: {}), "new-app", size: NSSize(width: 440, height: 170))
+    renderForm(NewAppView(made: newApp, add: { _ in newApp }, done: {}), "new-app-key", size: NSSize(width: 440, height: 280))
     let samples = [app("Study Notes", minutesAgo: 1), app("Paper Search", minutesAgo: 0), app("Code Helper", minutesAgo: 4)]
     let answers = [AppActivity(app: "Study Notes", at: now, where: [.init(name: "Mac mini", done: 34), .init(name: "Studio PC", done: 12)]),
                    AppActivity(app: "Code Helper", at: now.addingTimeInterval(-240), where: [.init(name: "Studio PC", done: 58), .init(name: "Mac mini", done: 21), .init(name: "This computer", done: 6)])]
