@@ -716,7 +716,8 @@ func orderDefaultFirst(list []ollama.Model, def string) []ollama.Model {
 const onlineModelKey = "online_model_in_use"
 
 // chosenModel is the model in use for chat: an online model if the person
-// picked one on this computer and Online is ready, else defaultModel.
+// picked one on this computer and Online is ready, else the model in use
+// when it is on another computer, asleep or not, else defaultModel.
 func chosenModel(cfg Config, ctx context.Context) (string, error) {
 	if def, _ := cfg.Store.Setting(onlineModelKey); strings.HasPrefix(def, cloud.Prefix) && cfg.Cloud != nil {
 		if st := cfg.Cloud.Settings(); st.Ready() {
@@ -729,6 +730,13 @@ func chosenModel(cfg Config, ctx context.Context) (string, error) {
 	}
 	if m := biggerInUse(cfg); m != "" {
 		return m, nil
+	}
+	if m := ModelInUse(cfg.Store, cfg.Pool); m != "" && cfg.Pool != nil {
+		list, err := cfg.Models.Models(ctx)
+		here := err == nil && slices.ContainsFunc(list, func(l ollama.Model) bool { return pool.CanonicalModel(l.Name) == m })
+		if !here && slices.ContainsFunc(cfg.Pool.Live(), func(ms pool.MemberStatus) bool { return hasModel(ms.Status, m) }) {
+			return m, nil
+		}
 	}
 	return defaultModel(cfg, ctx)
 }

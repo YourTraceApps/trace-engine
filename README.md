@@ -139,7 +139,7 @@ Your computers don't all need the same version. What both of them can do works,
 and nothing has to be connected or approved again after an update. Find your
 version along the top to see what that computer can do with your others:
 
-| Between your computers | 0.3.0 | 0.4.0 | 0.4.1 |
+| Between your computers | 0.3.0 | 0.4.0 | 0.4.1 and later |
 |---|:-:|:-:|:-:|
 | Connect, and stay connected after an update | ✓ | ✓ | ✓ |
 | Use each other's AI models | ✓ | ✓ | ✓ |

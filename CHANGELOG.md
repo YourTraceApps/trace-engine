@@ -5,6 +5,11 @@
 - **Connect another app:** make an address and key in Settings › Connected for
   an app that has no Connect Trace button.
 
+## 0.4.2
+
+- Choosing a model on another computer now shows as the one in use. It was
+  saved and used before, but the page kept showing the old one.
+
 ## 0.4.1
 
 - A computer that was already asleep when you updated or restarted now gets a
