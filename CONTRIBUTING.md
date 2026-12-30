@@ -19,6 +19,12 @@ You need Go 1.26 or later; the Mac app also needs Swift 6.2 on macOS 26.
     go test -p 2 ./...
     cd app && swift build && swift test
 
+To make the apps people install:
+
+    ./scripts/build-app.sh      # Mac: build/Trace Engine.app
+    ./scripts/build-desktop.sh  # Windows and Linux, with Docker running: dist/
+    ./scripts/build-server.sh   # Linux servers: dist/server/
+
 `internal/pool` and `internal/server` are the slow packages (about half a
 minute each). `test/pool-docker` runs real gateways in containers and needs
 Docker; its README says what each script checks. Run the one that covers
