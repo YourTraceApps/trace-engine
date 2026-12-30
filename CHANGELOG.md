@@ -12,7 +12,7 @@
   has heard from it.
 - Computers says when one of your computers has an older or newer Trace Engine.
   0.3.0 and 0.4.0 both work with this version:
-  [what works with which](README.md#which-versions-work-together).
+  [what works with which](docs/guide.md#which-versions-work-together).
 
 ## 0.4.0
 
