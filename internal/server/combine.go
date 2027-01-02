@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -605,8 +606,16 @@ func (c *combiner) startHosting(ctx context.Context, plan pool.Plan, file string
 	for _, p := range plan.Parts[1:] {
 		ids = append(ids, p.ID)
 	}
+	var shares []float64
+	for _, p := range plan.Parts {
+		shares = append(shares, p.Share)
+	}
+	var size int64
+	if fi, err := os.Stat(file); err == nil {
+		size = fi.Size()
+	}
 	c.mu.Lock()
-	c.hosting = &pool.Hosting{Model: plan.Model, State: "starting", Workers: ids}
+	c.hosting = &pool.Hosting{Model: plan.Model, State: "starting", Workers: ids, SizeBytes: size, Shares: shares}
 	c.parts = append([]pool.Part(nil), plan.Parts[1:]...)
 	c.mu.Unlock()
 	c.node.Nudge()
@@ -863,6 +872,48 @@ func (c *combiner) hostingNow() *pool.Hosting {
 	h.Workers = append([]string(nil), c.hosting.Workers...)
 	h.Busy = int(c.busy.Load())
 	return &h
+}
+
+// splitView is one AI model running on several computers together, for the
+// Computers page.
+type splitView struct {
+	Model string      `json:"model"`
+	Ready bool        `json:"ready"`
+	Busy  bool        `json:"busy"`
+	Parts []splitPart `json:"parts"`
+}
+
+// splitPart is what one computer holds of it. GB is 0 when the computer
+// running it is on an older version, which doesn't say.
+type splitPart struct {
+	ID string  `json:"id"` // "" for this computer
+	GB float64 `json:"gb"`
+}
+
+// splitNow is the model running on this computer and others together, or
+// nil: the one this computer runs, else one another computer runs.
+func splitNow(selfID string, own *pool.Hosting, live []pool.MemberStatus) *splitView {
+	host, h := selfID, own
+	for _, m := range live {
+		if h == nil && !m.Away && m.Status.Hosting != nil {
+			host, h = m.Member.ID, m.Status.Hosting
+		}
+	}
+	if h == nil || len(h.Workers) == 0 {
+		return nil
+	}
+	v := &splitView{Model: h.Model, Ready: h.State == "ready", Busy: h.Busy > 0}
+	for i, id := range append([]string{host}, h.Workers...) {
+		p := splitPart{ID: id}
+		if id == selfID {
+			p.ID = ""
+		}
+		if len(h.Shares) == len(h.Workers)+1 {
+			p.GB = h.Shares[i] * float64(h.SizeBytes) / 1e9
+		}
+		v.Parts = append(v.Parts, p)
+	}
+	return v
 }
 
 // serves reports whether this computer hosts model (ready or not).

@@ -49,6 +49,7 @@ final class ModelsController {
         a.downloadBigger = { [weak self] m in self?.changeBigger { try await $0.downloadBigger(m.name) } }
         a.removeBigger = { [weak self] m in self?.changeBigger { try await $0.deleteBigger(m.name) } }
         a.useBigger = { [weak self] m in self?.changeBigger { try await $0.setDefaultModel(m.name) } }
+        a.setRoom = { [weak self] m, n in self?.after { try await $0.setRoom(m.name, tokens: n) } }
         a.useElsewhere = { [weak self] m in self?.after { try await $0.setDefaultModel(m) } }
         a.openKeyPage = { NSWorkspace.shared.open($0) }
         return a

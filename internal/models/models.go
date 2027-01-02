@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,6 +71,10 @@ type Manager struct {
 	Installed func() bool
 	// Target is the context to ensure; TargetContext unless a test changes it.
 	Target int
+	// Memory is what models run in here. Nil: Target is all Automatic gives.
+	Memory func() Memory
+	// Chosen is the room the person chose for a model, 0 for Automatic.
+	Chosen func(model string) int
 	now    func() time.Time
 
 	mu      sync.Mutex
@@ -78,6 +83,10 @@ type Manager struct {
 	listAt  time.Time
 	list    []ollama.Model
 	checked map[string]string
+	got     map[string]int            // the room a checked model really has
+	shown   map[string]ollama.Details // by model name
+	was     map[string]ollama.Details // shown before the last Forget, for when Ollama can't say
+	gen     int                       // counts Forgets
 	locks   map[string]*sync.Mutex
 }
 
@@ -85,7 +94,7 @@ type Manager struct {
 func New(c *ollama.Client) *Manager {
 	return &Manager{
 		c: c, Installed: OllamaOnDisk, Target: TargetContext, now: time.Now,
-		checked: map[string]string{}, locks: map[string]*sync.Mutex{},
+		checked: map[string]string{}, got: map[string]int{}, shown: map[string]ollama.Details{}, was: map[string]ollama.Details{}, locks: map[string]*sync.Mutex{},
 	}
 }
 
@@ -121,19 +130,28 @@ func (m *Manager) Check(ctx context.Context) error {
 	m.mu.Unlock()
 
 	err := m.probe(ctx)
-	m.mu.Lock()
-	m.state, m.stateAt = err, m.now()
-	m.mu.Unlock()
+	// Every app shares the kept answer. A failure is not kept when the caller
+	// went away or ran out of time: that says nothing about Ollama.
+	if err == nil || ctx.Err() == nil {
+		m.mu.Lock()
+		m.state, m.stateAt = err, m.now()
+		m.mu.Unlock()
+	}
 	return err
 }
 
 // Client is the Ollama client the manager uses.
 func (m *Manager) Client() *ollama.Client { return m.c }
 
-// Forget drops the cached model list, after a download for example.
+// Forget drops what is remembered about the models, after one is downloaded
+// or deleted: a copy it remembers may be gone.
 func (m *Manager) Forget() {
 	m.mu.Lock()
+	m.gen++
 	m.listAt = time.Time{}
+	m.checked, m.got = map[string]string{}, map[string]int{}
+	maps.Copy(m.was, m.shown)
+	m.shown = map[string]ollama.Details{}
 	m.mu.Unlock()
 }
 
@@ -215,19 +233,36 @@ func (m *Manager) upstreamProblem(ctx context.Context, err error) error {
 
 // Resolve returns the name to send to Ollama for a request naming model.
 // The first time a model is used in this run it is loaded and its context
-// checked; if the context is below the target, a copy with a larger
-// context is made and used from then on.
+// checked; if the context is below the target (see target), a copy with a
+// larger context is made and used from then on.
 func (m *Manager) Resolve(ctx context.Context, model string) (string, error) {
-	return m.ResolveFor(ctx, model, m.Target)
+	return m.ResolveFor(ctx, model, 0)
 }
 
-// ResolveFor is Resolve with a context target other than the usual one.
-// The model's own maximum still caps it.
-func (m *Manager) ResolveFor(ctx context.Context, model string, target int) (string, error) {
+func checkKey(model string, target int, exact bool) string {
+	return fmt.Sprintf("%s@%d %t", model, target, exact)
+}
+
+// ResolveFor is Resolve for an app that needs a context of at least least.
+// The person's own choice for the model comes first, and the model's maximum
+// caps both.
+func (m *Manager) ResolveFor(ctx context.Context, model string, least int) (string, error) {
 	if err := m.Check(ctx); err != nil {
 		return "", err
 	}
-	key := model + "@" + strconv.Itoa(target)
+	info, found, err := m.find(ctx, model)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", &Problem{404, "invalid_request_error", "model_not_found",
+			fmt.Sprintf("The model %q is not installed. Download it in Trace Engine, then try again.", model)}
+	}
+	if IsDerived(info.Name) {
+		return info.Name, nil
+	}
+	target, exact := m.target(ctx, info, least)
+	key := checkKey(info.Name, target, exact)
 	m.mu.Lock()
 	if name, ok := m.checked[key]; ok {
 		m.mu.Unlock()
@@ -244,45 +279,35 @@ func (m *Manager) ResolveFor(ctx context.Context, model string, target int) (str
 	defer lock.Unlock()
 	m.mu.Lock()
 	name, ok := m.checked[key]
+	gen := m.gen
 	m.mu.Unlock()
 	if ok {
 		return name, nil // another request finished the check while this one waited
 	}
 
-	name, err := m.ensure(ctx, model, target)
+	name, have, err := m.ensure(ctx, info, target, exact)
 	if err != nil {
 		return "", err
 	}
 	m.mu.Lock()
-	m.checked[key] = name
+	if m.gen == gen { // else the models changed meanwhile: check again next time
+		m.checked[key], m.got[key] = name, have
+	}
 	m.mu.Unlock()
 	return name, nil
 }
 
-func (m *Manager) ensure(ctx context.Context, model string, target int) (string, error) {
-	info, found, err := m.find(ctx, model)
-	if err != nil {
-		return "", err
-	}
-	if !found {
-		return "", &Problem{404, "invalid_request_error", "model_not_found",
-			fmt.Sprintf("The model %q is not installed. Download it in Trace Engine, then try again.", model)}
-	}
-	if IsDerived(info.Name) {
-		return info.Name, nil
-	}
-
-	if info.ContextLength > 0 && info.ContextLength < target {
-		target = info.ContextLength
-	}
+// ensure returns the name to use for info with target context, and the context
+// that has: at least target, or just that when exact.
+func (m *Manager) ensure(ctx context.Context, info ollama.Model, target int, exact bool) (string, int, error) {
 	if err := m.c.Load(ctx, info.Name); err != nil {
-		return "", m.upstreamProblem(ctx, err)
+		return "", 0, m.upstreamProblem(ctx, err)
 	}
 	pctx, cancel := context.WithTimeout(ctx, ollama.DefaultTimeout)
 	loaded, err := m.c.Ps(pctx)
 	cancel()
 	if err != nil {
-		return "", m.upstreamProblem(ctx, err)
+		return "", 0, m.upstreamProblem(ctx, err)
 	}
 	have := 0
 	for _, l := range loaded {
@@ -290,23 +315,23 @@ func (m *Manager) ensure(ctx context.Context, model string, target int) (string,
 			have = l.ContextLength
 		}
 	}
-	if have == 0 || have >= target {
+	if have == 0 || have == target || (have > target && !exact) {
 		// 0: Ollama did not report it; nothing better to do than send as named.
-		return info.Name, nil
+		return info.Name, have, nil
 	}
 
 	derived := DerivedName(info.Name, target)
 	if _, exists, err := m.find(ctx, derived); err != nil {
-		return "", err
+		return "", 0, err
 	} else if !exists {
 		if err := m.c.CreateWithContext(ctx, derived, info.Name, target); err != nil {
-			return "", m.upstreamProblem(ctx, err)
+			return "", 0, m.upstreamProblem(ctx, err)
 		}
 		m.mu.Lock()
 		m.listAt = time.Time{}
 		m.mu.Unlock()
 	}
-	return derived, nil
+	return derived, target, nil
 }
 
 // find looks a model up, refreshing the list once if it is not there, so a
@@ -328,6 +353,16 @@ func (m *Manager) find(ctx context.Context, model string) (ollama.Model, bool, e
 
 // IsDerived reports whether name is a model the gateway made.
 func IsDerived(name string) bool { return strings.Contains(tagOf(name), derivedMark) }
+
+// IsCopyOf reports whether name is a copy of model that the gateway made.
+func IsCopyOf(name, model string) bool {
+	n, ok := strings.CutPrefix(name, strings.TrimSuffix(DerivedName(model, 0), "0"))
+	if !ok {
+		return false
+	}
+	_, err := strconv.Atoi(n)
+	return err == nil
+}
 
 // DerivedName is the name of the larger-context copy of name.
 func DerivedName(name string, ctx int) string {

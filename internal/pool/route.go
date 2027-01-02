@@ -22,7 +22,7 @@ const ForwardedHeader = "X-Trace-Forwarded"
 
 const (
 	// forwardConnectTimeout bounds the dial and the TLS handshake.
-	forwardConnectTimeout = 10 * time.Second
+	forwardConnectTimeout = 4 * time.Second
 	// forwardHeaderTimeout bounds the wait for the member's response
 	// headers. A cold model can take minutes before its first byte.
 	forwardHeaderTimeout = 5 * time.Minute

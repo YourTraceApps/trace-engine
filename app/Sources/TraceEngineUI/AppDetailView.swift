@@ -115,16 +115,18 @@ public struct AppDetailView: View {
 /// An app's icon, or its first letter.
 public struct AppIcon: View {
     let name: String
-    public init(name: String) { self.name = name }
+    /// The size it is shown at, for its letter and corners.
+    let size: CGFloat
+    public init(name: String, size: CGFloat = 32) { self.name = name; self.size = size }
     public var body: some View {
         if let img = Artwork.appIcon(named: name) {
             Image(nsImage: img).resizable().interpolation(.high)
         } else {
             Text(String(name.prefix(1)).uppercased())
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: size / 2, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: size / 4, style: .continuous))
         }
     }
 }

@@ -7,13 +7,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var state: AppState?
 
     /// traceengine://try opens Try It. Any other traceengine:// link (apps
-    /// send traceengine://connect) just needs the app running, which it now is.
+    /// send traceengine://connect) just needs the app running and turned on.
     func application(_ application: NSApplication, open urls: [URL]) {
         MainActor.assumeIsolated {
             guard let state = AppDelegate.state else { return }
             // An icon Trace Engine made for an app on another computer.
             for u in urls where ["http", "https"].contains(u.scheme?.lowercased()) { state.everyApp.visit(u) }
             let urls = urls.filter { !["http", "https"].contains($0.scheme?.lowercased()) }
+            if !urls.isEmpty, state.isStopped { state.setRunning(true) }
             for u in urls where u.host() == "app" { state.everyApp.open(key: String(u.path(percentEncoded: false).dropFirst())) }
             if urls.contains(where: { $0.host() == "try" }) {
                 state.tryWindow.show(state: state, openModels: { state.modelsWindow.show() })

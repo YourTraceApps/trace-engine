@@ -141,6 +141,9 @@ func TestReconnectReplacesEarlierGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := f.Delivered(dc, true); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.Lookup(oldKey); !errors.Is(err, store.ErrRevoked) {
 		t.Fatalf("old key: %v", err)
 	}
@@ -151,5 +154,53 @@ func TestReconnectReplacesEarlierGrant(t *testing.T) {
 		if p := f.Pending(); p[len(p)-1].Replaces {
 			t.Fatal("a new app should not say it replaces anything")
 		}
+	}
+}
+
+// The app's old key works until the new one has reached it, and one that got
+// lost on the way can be collected again.
+func TestReconnectKeepsOldKeyUntilDelivered(t *testing.T) {
+	f, st := flows(t)
+	oldKey, _, _ := st.CreateGrant("Ledger")
+	works := func(key string) bool { _, err := st.Lookup(key); return err == nil }
+	dc, uc, _ := f.Start("Ledger")
+	if err := f.Approve(uc); err != nil {
+		t.Fatal(err)
+	}
+	if !works(oldKey) {
+		t.Fatal("the old key stopped at approval")
+	}
+	// The app went away while it waited: nothing is handed out.
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if key, _, err := f.Poll(gone, dc, time.Second); err == nil || key != "" {
+		t.Fatalf("gave a key to an app that had gone: %v", err)
+	}
+	// The answer was lost on its way.
+	lost, _, err := f.Poll(context.Background(), dc, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Delivered(dc, false); err != nil {
+		t.Fatal(err)
+	}
+	if works(lost) || !works(oldKey) {
+		t.Fatalf("after a lost answer: new %v, old %v", works(lost), works(oldKey))
+	}
+	key, _, err := f.Poll(context.Background(), dc, 0)
+	if err != nil {
+		t.Fatalf("second try: %v", err)
+	}
+	if err := f.Delivered(dc, true); err != nil {
+		t.Fatal(err)
+	}
+	if !works(key) || works(oldKey) {
+		t.Fatalf("after delivery: new %v, old %v", works(key), works(oldKey))
+	}
+	if n, _ := st.CountLive("Ledger"); n != 1 {
+		t.Fatalf("%d connections", n)
+	}
+	if _, _, err := f.Poll(context.Background(), dc, 0); !errors.Is(err, connect.ErrInvalid) {
+		t.Fatalf("collected twice: %v", err)
 	}
 }

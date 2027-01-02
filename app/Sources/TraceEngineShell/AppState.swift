@@ -326,6 +326,13 @@ final class AppState {
         Task { try? await client.installEngine(); await refresh() }
     }
 
+    func addApp(named name: String) async throws -> NewApp {
+        let app = try await client.addApp(named: name)
+        // The key is shown at once: a refresh can take a while.
+        Task { await refresh() }
+        return app
+    }
+
     func remove(_ app: ConnectedApp) {
         Task {
             if let phone = app.id.dropPrefixIfPresent(Self.phonePrefix) {

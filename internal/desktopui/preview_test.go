@@ -13,7 +13,7 @@ const mockJS = `<script>
 const now = new Date().toISOString();
 const MOCK = {gateway_up:true, os:"%OS%", version:"0.1.0", open_at_login:true, setup_done:true,
  status:{ollama:{ok:true}, models:["qwen3.8:27b","gpt-oss:20b","llama3.2:3b"], default_model:"qwen3.8:27b"},
- models:[{name:"qwen3.8:27b",size_bytes:17.7e9,default:true},{name:"gpt-oss:20b",size_bytes:13.8e9},{name:"llama3.2:3b",size_bytes:2e9}],
+ models:[{name:"qwen3.8:27b",size_bytes:17.7e9,default:true,room:{tokens:16384,automatic:16384,chosen:0,options:[]}},{name:"gpt-oss:20b",size_bytes:13.8e9,room:{tokens:65536,automatic:65536,chosen:0,options:[{tokens:16384,fits:true},{tokens:32768,fits:true},{tokens:65536,fits:true},{tokens:131072,fits:false}]}},{name:"llama3.2:3b",size_bytes:2e9}],
  apps:[{id:"g_1",app_name:"Ledger",last_used_at:now},{id:"g_2",app_name:"Notes helper",last_used_at:null}],
  pending:[{user_code:"TULIP-42",app_name:"Ledger",replaces:true}],
  system:{system:{chip:"Intel Core i7-1165G7",memory_gb:32},
@@ -41,7 +41,7 @@ const MOCK = {gateway_up:true, os:"%OS%", version:"0.1.0", open_at_login:true, s
  hello:{seq:1,id:"n1",active:false,code:"TULIP-42",error:""}};
 const ok = (v) => () => Promise.resolve(v);
 Object.assign(window, {te_state: ok(MOCK), te_search: ok([{title:"Qwen3-Coder-30B-A3B-Instruct",publisher:"unsloth",params_b:30.5,approx_gb:18.3,downloads:463988,fits:true,trusted:true,pull_name:"hf.co/x"}]),
- te_try: ok({model:"qwen3.8:27b", reply:"Lisbon is the capital of Portugal."}), te_linkName: ok("x"), te_closeWindow: ok(), te_open: ok(), te_openWindow: ok(),
+ te_try: ok({model:"qwen3.8:27b", reply:"Lisbon is the capital of Portugal."}), te_linkName: ok("x"), te_closeWindow: ok(), te_setRoom: ok(), te_addApp: (n) => Promise.resolve({id:"g_1",app_name:n,address:"http://127.0.0.1:47631",key:"sk-local-example-key-shown-only-once"}), te_open: ok(), te_openWindow: ok(),
  te_around: ok({looked:true,computers:[{id:"n1",name:"Kitchen PC"}],others:[{id:"192.0.2.4",name:"Old MacBook"}]}), te_setFindable: ok(), te_stopJob: ok(), te_setJobs: ok(), te_showActivity: ok(), te_clearActivity: ok(), te_hello: ok(1), te_cancelHello: ok(), te_startAround: ok(), te_stopAround: ok(), te_approvePool: ok(1), te_cancelApprove: ok(), te_removeComputer: ok(),
  te_openPhonePairing: ok(), te_closePhonePairing: ok(), te_allowPhone: ok(), te_rejectPhone: ok(), te_removePhone: ok(), te_phoneQR: ok(""),
  te_openJoin: ok(), te_closeJoin: ok(), te_confirmJoin: ok(), te_rejectJoin: ok(), te_setRules: ok(), te_pauseSharing: ok(), te_resumeSharing: ok(),

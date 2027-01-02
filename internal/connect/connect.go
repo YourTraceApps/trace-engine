@@ -2,8 +2,8 @@
 // Trace Engine's own window, and the app collects its key. It has the shape
 // of the OAuth device flow (RFC 8628) over loopback.
 //
-// Requests waiting for a decision live in memory only. An approved key is
-// held until the app collects it, then dropped.
+// Requests live in memory only. An approved app's key is made when it collects
+// it, and its earlier key works until the new one has reached it.
 package connect
 
 import (
@@ -56,7 +56,6 @@ type flow struct {
 	appName    string
 	expires    time.Time
 	status     status
-	key        string
 	grantID    string
 	decided    chan struct{}
 }
@@ -208,14 +207,7 @@ func (f *Flows) decide(userCode string, approve bool) error {
 		return ErrDecided
 	}
 	if approve {
-		key, g, err := f.st.CreateGrant(fl.appName)
-		if err != nil {
-			return err
-		}
-		if _, err := f.st.RevokeOthers(fl.appName, g.ID); err != nil {
-			return err
-		}
-		fl.key, fl.grantID, fl.status = key, g.ID, approved
+		fl.status = approved
 	} else {
 		fl.status = denied
 	}
@@ -223,8 +215,8 @@ func (f *Flows) decide(userCode string, approve bool) error {
 	return nil
 }
 
-// Approve creates the app's grant, replacing any earlier grant of the same
-// name. The key waits for the app to collect it.
+// Approve lets the app collect a key. Once it has (see Delivered), that
+// replaces any earlier grant of the same name.
 func (f *Flows) Approve(userCode string) error { return f.decide(userCode, true) }
 
 // Deny refuses the request.
@@ -232,7 +224,8 @@ func (f *Flows) Deny(userCode string) error { return f.decide(userCode, false) }
 
 // Poll returns the key once the request is approved, waiting up to wait for
 // a decision. It returns ErrPending, ErrDenied, ErrExpired or ErrInvalid
-// otherwise. A device code yields a key at most once.
+// otherwise. Call Delivered when the key was sent: a device code yields a key
+// once, unless it got lost on the way.
 func (f *Flows) Poll(ctx context.Context, deviceCode string, wait time.Duration) (key, grantID string, err error) {
 	h := hash(deviceCode)
 	f.mu.Lock()
@@ -254,9 +247,15 @@ func (f *Flows) Poll(ctx context.Context, deviceCode string, wait time.Duration)
 	defer f.mu.Unlock()
 	switch fl.status {
 	case approved:
-		key, grantID = fl.key, fl.grantID
-		fl.key, fl.status = "", collected
-		return key, grantID, nil
+		if err := ctx.Err(); err != nil {
+			return "", "", err // the app went away; the key waits for it
+		}
+		key, g, err := f.st.CreateGrant(fl.appName)
+		if err != nil {
+			return "", "", err
+		}
+		fl.grantID, fl.status = g.ID, collected
+		return key, g.ID, nil
 	case denied:
 		return "", "", ErrDenied
 	case collected:
@@ -266,4 +265,24 @@ func (f *Flows) Poll(ctx context.Context, deviceCode string, wait time.Duration)
 		return "", "", ErrExpired
 	}
 	return "", "", ErrPending
+}
+
+// Delivered says whether the key Poll gave reached the app. If it did, the
+// app's earlier grants end. If not, that key ends instead, and the app may
+// collect another.
+func (f *Flows) Delivered(deviceCode string, ok bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fl := f.byDevice[hash(deviceCode)]
+	if fl == nil || fl.status != collected || fl.grantID == "" {
+		return ErrInvalid
+	}
+	id := fl.grantID
+	fl.grantID = ""
+	if ok {
+		_, err := f.st.RevokeOthers(fl.appName, id)
+		return err
+	}
+	fl.status = approved
+	return f.st.Revoke(id)
 }

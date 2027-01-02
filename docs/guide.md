@@ -82,7 +82,17 @@ This is a place to keep files, not a backup: each is on one computer only.
 
 Setup recommends a model for your memory. You can change it at any time in
 **Settings › AI Models**, which lists the models on this computer and on your
-others. Each question goes to the best computer that's free.
+others. Each question goes to the best computer that's free. If the only computer
+with a model is away, the closest model on this one answers, and Trace Engine
+tries to wake the other for next time.
+
+**Room** is how much a model can take in at once: long messages, files and an
+app's instructions. Automatic gives each model as much as suits this computer's
+memory, from 16,384 tokens up to 65,536 (a thousand tokens is about 750 words).
+You can choose another size for any model. Coding tools get 65,536 on
+Automatic. Each computer has its own setting, and a long question goes to one
+with room for it. While a computer shares, Automatic also stays within its
+**Use at most** setting. A model split between computers has 16,384.
 
 One computer can also use its storage to run a model larger than its memory.
 

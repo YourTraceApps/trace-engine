@@ -312,3 +312,46 @@ func TestPerAppOnlineSetting(t *testing.T) {
 		t.Fatalf("usage %+v", days)
 	}
 }
+
+// The list marks the model "default" gives, an online one too, so an app can
+// tell when "default" would go online.
+func TestListMarksTheOnlineModelInUse(t *testing.T) {
+	r := newCloudRig(t)
+	marked := func() []string {
+		req := httptest.NewRequest("GET", "/v1/models", nil)
+		req.Host = "127.0.0.1:47631"
+		req.Header.Set("Authorization", "Bearer "+r.key)
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		var list struct {
+			Data []struct {
+				ID      string `json:"id"`
+				Default bool   `json:"default"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range list.Data {
+			if m.Default {
+				out = append(out, m.ID)
+			}
+		}
+		return out
+	}
+	adminDo(r.h, "POST", "/admin/default-model", `{"model":"a:1b"}`)
+	if got := marked(); len(got) != 1 || got[0] != "a:1b" {
+		t.Fatalf("local choice: %v", got)
+	}
+	adminDo(r.h, "POST", "/admin/default-model", `{"model":"cloud/big"}`)
+	if got := marked(); len(got) != 1 || got[0] != "cloud/other/big" {
+		t.Fatalf("online choice: %v", got)
+	}
+	// Online off: "default" is this computer's own model again.
+	off := false
+	r.cs.Save(cloud.Update{Enabled: &off})
+	if got := marked(); len(got) != 1 || got[0] != "a:1b" {
+		t.Fatalf("online off: %v", got)
+	}
+}

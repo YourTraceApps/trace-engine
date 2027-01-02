@@ -84,15 +84,42 @@ public struct InstalledModel: Decodable, Sendable, Equatable, Identifiable {
     public let name: String
     public let sizeBytes: Int64
     public let isDefault: Bool
+    /// How much it can take in at once. Nil if the gateway doesn't say.
+    public let room: Room?
     public var id: String { name }
 
-    public init(name: String, sizeBytes: Int64, isDefault: Bool) {
+    public struct Room: Decodable, Sendable, Equatable {
+        public struct Option: Decodable, Sendable, Equatable, Identifiable {
+            public let tokens: Int
+            /// False when it probably won't fit in this Mac's memory.
+            public let fits: Bool
+            public var id: Int { tokens }
+            public init(tokens: Int, fits: Bool) { self.tokens = tokens; self.fits = fits }
+        }
+        public let tokens: Int
+        public let automatic: Int
+        /// The person's choice, 0 for Automatic.
+        public let chosen: Int
+        public let options: [Option]
+        public init(tokens: Int, automatic: Int, chosen: Int, options: [Option]) {
+            self.tokens = tokens; self.automatic = automatic; self.chosen = chosen; self.options = options
+        }
+        /// "32,768 tokens".
+        public static func text(_ tokens: Int) -> String {
+            "\(tokens.formatted(.number.locale(Locale(identifier: "en_GB")))) tokens"
+        }
+        /// "Automatic (32,768 tokens)".
+        public var automaticText: String { "Automatic (\(Self.text(chosen == 0 ? tokens : automatic)))" }
+    }
+
+    public init(name: String, sizeBytes: Int64, isDefault: Bool, room: Room? = nil) {
         self.name = name
         self.sizeBytes = sizeBytes
         self.isDefault = isDefault
+        self.room = room
     }
 
-    enum CodingKeys: String, CodingKey { case name, sizeBytes = "size_bytes", isDefault = "default" }
+    enum CodingKeys: String, CodingKey { case name, sizeBytes = "size_bytes", isDefault = "default", room }
 
     /// "13 GB", "2.0 GB".
     public var sizeText: String {
@@ -127,6 +154,21 @@ public struct PendingRequest: Decodable, Sendable, Equatable, Identifiable {
         expiresAt = try c.decode(Date.self, forKey: .expiresAt)
         replaces = try c.decodeIfPresent(Bool.self, forKey: .replaces) ?? false
     }
+}
+
+/// An app connected by hand. The key is given once and can't be read again.
+public struct NewApp: Decodable, Sendable, Equatable {
+    public let appName: String
+    public let address: String
+    public let key: String
+
+    public init(appName: String, address: String, key: String) {
+        self.appName = appName
+        self.address = address
+        self.key = key
+    }
+
+    enum CodingKeys: String, CodingKey { case appName = "app_name", address, key }
 }
 
 public struct ConnectedApp: Decodable, Sendable, Equatable, Identifiable {
@@ -678,6 +720,26 @@ public struct PoolState: Decodable, Sendable, Equatable {
         }
     }
 
+    /// One AI model running on several computers together.
+    public struct Split: Decodable, Sendable, Equatable {
+        public struct Part: Decodable, Sendable, Equatable, Identifiable {
+            /// "" for this computer.
+            public let id: String
+            /// How much of the model it holds; 0 when that isn't known.
+            public let gb: Double
+            public init(id: String, gb: Double) { self.id = id; self.gb = gb }
+        }
+        public let model: String
+        public let ready: Bool
+        public let busy: Bool
+        public let parts: [Part]
+        public init(model: String, ready: Bool = true, busy: Bool = false, parts: [Part]) {
+            self.model = model; self.ready = ready; self.busy = busy; self.parts = parts
+        }
+    }
+
+    /// The model running on this computer and others together, if one is.
+    public var split: Split?
     public let selfComputer: Computer
     public let members: [Member]
     public let join: Join
@@ -715,7 +777,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case selfComputer = "self", members, join, phones, fallback, rules, laptop, jobs, findable,
+        case selfComputer = "self", members, join, phones, fallback, rules, laptop, jobs, findable, split,
              phonePairing = "phone_pairing",
              lastAnswer = "last_answer", sharingNow = "sharing_now", idleKnown = "idle_known"
     }
@@ -735,6 +797,7 @@ public struct PoolState: Decodable, Sendable, Equatable {
         idleKnown = try c.decodeIfPresent(Bool.self, forKey: .idleKnown) ?? true
         jobs = try c.decodeIfPresent(Bool.self, forKey: .jobs) ?? false
         findable = try c.decodeIfPresent(Bool.self, forKey: .findable) ?? false
+        split = try? c.decodeIfPresent(Split.self, forKey: .split)
     }
 
     /// True while sharing is paused.
@@ -935,6 +998,11 @@ public struct AdminClient: Sendable {
         _ = try await call("POST", "/admin/default-model", json: ["model": name])
     }
 
+    /// Chooses how much a model can take in at once, 0 for Automatic.
+    public func setRoom(_ name: String, tokens: Int) async throws {
+        _ = try await call("POST", "/admin/models/room", json: ["model": name, "tokens": tokens])
+    }
+
     public func deleteModel(_ name: String) async throws {
         var req = try request("POST", "/admin/models/delete")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1102,6 +1170,11 @@ public struct AdminClient: Sendable {
 
     public func approve(_ code: String) async throws { _ = try await call("POST", "/admin/pending/\(code)/approve") }
     public func deny(_ code: String) async throws { _ = try await call("POST", "/admin/pending/\(code)/deny") }
+    /// Makes a key for an app that has no Connect Trace button.
+    public func addApp(named name: String) async throws -> NewApp {
+        try gatewayDecoder().decode(NewApp.self, from: await call("POST", "/admin/apps", json: ["name": name]))
+    }
+
     public func revoke(_ id: String) async throws { _ = try await call("POST", "/admin/apps/\(id)/revoke") }
 }
 

@@ -32,6 +32,11 @@ public struct Together: Equatable, Sendable {
         /// Pieces of jobs it is running, and questions it is answering.
         public var pieces = 0
         public var answering = false
+        /// Its place in the model the computers run together, the part of it
+        /// this one holds (0 when not known), and whether that is loaded.
+        public var part: Int?
+        public var holdsGB = 0.0
+        public var loaded = false
         /// While it is asleep: whether it can be woken from here, and whether
         /// that was tried and didn't work.
         public var canWake = false
@@ -41,11 +46,17 @@ public struct Together: Equatable, Sendable {
         /// "Running 4 pieces", "Answering", or its state.
         public var doing: String {
             if pieces > 0 { return "Running \(pieces) \(pieces == 1 ? "piece" : "pieces")" }
+            if part != nil {
+                if !loaded { return "Loading its part" }
+                return holdsGB > 0 ? "Holds \(Together.size(holdsGB))" : answering ? "Answering" : "Holds a part"
+            }
             return answering ? "Answering" : state
         }
     }
 
     public var machines: [Machine]
+    /// The model they run together, if there is one.
+    public var split: PoolState.Split?
 
     public init(_ pool: PoolState, jobs: [Job] = [], thisName: String = "This Mac") {
         var pieces: [String: Int] = [:]
@@ -62,6 +73,12 @@ public struct Together: Equatable, Sendable {
                                     answering: here && (s?.busy ?? 0) > 0,
                                     canWake: !here && s?.canWake == true && s?.waking != "waking", didntWake: !here && s?.waking == "failed"))
         }
+        split = pool.split
+        for (n, p) in (split?.parts ?? []).enumerated() {
+            guard let i = machines.firstIndex(where: { $0.id == p.id && $0.here }) else { continue }
+            machines[i].part = n; machines[i].holdsGB = p.gb; machines[i].loaded = split!.ready
+            machines[i].answering = machines[i].answering || split!.busy
+        }
     }
 
     private var here: [Machine] { machines.filter(\.here) }
@@ -77,6 +94,16 @@ public struct Together: Equatable, Sendable {
     /// "410 GB" or "1.2 TB".
     public static func space(_ gb: Double) -> String {
         gb < 1000 ? "\(Int(gb.rounded())) GB" : String(format: gb < 10_000 ? "%.1f TB" : "%.0f TB", gb / 1000)
+    }
+
+    /// "8 GB", or "3.4 GB" when small.
+    public static func size(_ gb: Double) -> String { gb < 9.95 ? String(format: "%.1f GB", gb) : "\(Int(gb.rounded())) GB" }
+
+    /// "142 GB, split between 4 computers".
+    public var splitText: String {
+        guard let split else { return "" }
+        let gb = split.parts.reduce(0) { $0 + $1.gb }, among = "split between \(split.parts.count) computers"
+        return gb > 0 ? "\(Self.size(gb)), \(among)" : among.prefix(1).uppercased() + among.dropFirst()
     }
 
     /// "3 computers, working as one".

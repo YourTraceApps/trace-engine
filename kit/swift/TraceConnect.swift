@@ -44,7 +44,16 @@ public enum TraceConnect {
             .appendingPathComponent("TraceEngine", isDirectory: true)
     }
 
-    static func port() -> Int? {
+    /// The port, if Trace Engine answers there. A crash can leave the file behind.
+    static func port() async -> Int? {
+        guard let p = filedPort(), (1...65535).contains(p) else { return nil }
+        var req = URLRequest(url: URL(string: "http://127.0.0.1:\(p)/")!)
+        req.timeoutInterval = 1
+        // Any answer will do, a refusal included.
+        return (try? await URLSession.shared.data(for: req, delegate: StayLocal())) == nil ? nil : p
+    }
+
+    private static func filedPort() -> Int? {
         struct RunFile: Decodable { let port: Int }
         guard let data = try? Data(contentsOf: stateDir.appendingPathComponent("gateway.json")) else { return nil }
         return (try? JSONDecoder().decode(RunFile.self, from: data))?.port
@@ -57,7 +66,7 @@ public enum TraceConnect {
     static func waitForPort(_ limit: Duration) async throws -> Int? {
         let deadline = ContinuousClock.now + limit
         while ContinuousClock.now < deadline {
-            if let p = port() { return p }
+            if let p = await port() { return p }
             try await Task.sleep(for: .seconds(1))
         }
         return nil
@@ -66,7 +75,7 @@ public enum TraceConnect {
     /// Finds the running Trace Engine. Opens it if it is installed; if not,
     /// opens the download page and waits while the person installs it.
     static func findGateway(installing: @MainActor @Sendable () -> Void) async throws -> Int {
-        if let p = port() { return p }
+        if let p = await port() { return p }
         let link = URL(string: "traceengine://connect")!
         let opened = await MainActor.run {
             NSWorkspace.shared.urlForApplication(toOpen: link) != nil && NSWorkspace.shared.open(link)
@@ -202,6 +211,7 @@ public struct TraceConnectButton<Label: View>: View {
     let label: ((TraceConnectPhase) -> Label)?
 
     @Environment(\.traceConnectStyle) private var style
+    @Environment(\.colorScheme) private var scheme
     @State private var phase: TraceConnectPhase = .idle
     @State private var task: Task<Void, Never>?
 
@@ -282,6 +292,7 @@ public struct TraceConnectButton<Label: View>: View {
     // MARK: Standard look
 
     private static var navy: Color { Color(red: 0x0B / 255, green: 0x1F / 255, blue: 0x3A / 255) }
+    private var ink: Color { scheme == .dark ? Self.cream : Self.navy }
     private static var cream: Color { Color(red: 1, green: 0xF8 / 255, blue: 0xEA / 255) }
     private static var sage: Color { Color(red: 0x46 / 255, green: 0x60 / 255, blue: 0x3F / 255) }
     private static var rose: Color { Color(red: 0x9D / 255, green: 0x4A / 255, blue: 0x2E / 255) }
@@ -308,10 +319,10 @@ public struct TraceConnectButton<Label: View>: View {
                 .contentShape(Rectangle())
         case .outline:
             content
-                .foregroundStyle(Self.navy)
+                .foregroundStyle(ink)
                 .padding(.horizontal, 14)
                 .frame(height: 34)
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Self.navy.opacity(0.25)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(ink.opacity(0.3)))
                 .contentShape(Rectangle())
         case .compact:
             content

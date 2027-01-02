@@ -17,9 +17,13 @@ func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000 /* CREATE_NO_WINDOW */}
 }
 
-// stopProcess ends the gateway. Windows has no SIGTERM; the next start
-// replaces the files a killed gateway leaves behind.
-func stopProcess(p *os.Process) { _ = p.Kill() }
+// stopProcess ends the gateway. Windows has no SIGTERM, so the gateway can't
+// clear its own port file in dir: this does it.
+func stopProcess(dir string, p *os.Process) {
+	pid := p.Pid
+	_ = p.Kill()
+	_ = runfile.RemoveStopped(dir, pid)
+}
 
 func readPID(dir string) (int, error) { return runfile.PID(dir) }
 

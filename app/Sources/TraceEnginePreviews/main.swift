@@ -27,9 +27,14 @@ func app(_ name: String, minutesAgo: Double?) -> ConnectedApp {
     print("wrote \(name).png")
 }
 
-let installed = [InstalledModel(name: "gpt-oss:20b", sizeBytes: 12_900_000_000, isDefault: true),
-                 InstalledModel(name: "qwen3.5:9b", sizeBytes: 6_600_000_000, isDefault: false),
-                 InstalledModel(name: "llama3.2:3b", sizeBytes: 2_000_000_000, isDefault: false),
+func room(_ tokens: Int, _ chosen: Int = 0) -> InstalledModel.Room {
+    .init(tokens: chosen == 0 ? tokens : chosen, automatic: tokens, chosen: chosen,
+          options: [16384, 32768, 65536, 131072].map { .init(tokens: $0, fits: $0 <= 65536) })
+}
+let installed = [InstalledModel(name: "gpt-oss:20b", sizeBytes: 12_900_000_000, isDefault: true, room: room(65536)),
+                 InstalledModel(name: "qwen3.5:9b", sizeBytes: 6_600_000_000, isDefault: false, room: room(32768, 16384)),
+                 InstalledModel(name: "llama3.2:3b", sizeBytes: 2_000_000_000, isDefault: false,
+                                room: .init(tokens: 16384, automatic: 16384, chosen: 0, options: [])),
                  InstalledModel(name: "gemma4:e4b", sizeBytes: 9_600_000_000, isDefault: false)]
 let on = MenuContent(engine: .on, models: installed, problem: nil,
                      apps: [app("Ledger", minutesAgo: 0.2), app("Example chat", minutesAgo: 9)], pendingCount: 0)
@@ -64,6 +69,11 @@ MainActor.assumeIsolated {
     render(ApprovalView(request: req) { _ in }.background(Color(nsColor: .windowBackgroundColor)), "approval")
     let again = PendingRequest(userCode: "MAPLE-17", appName: "Ledger", expiresAt: now.addingTimeInterval(300), replaces: true)
     render(ApprovalView(request: again) { _ in }, "approval-replaces")
+    // An app with Connect Trace built in shows its logo, installed or not.
+    let known = PendingRequest(userCode: "PINE-39", appName: "Row-Bot", expiresAt: now.addingTimeInterval(300), replaces: false)
+    let approval = ApprovalView(request: known) { _ in }.background(Color(nsColor: .windowBackgroundColor))
+    render(approval, "approval-known")
+    render(approval.environment(\.colorScheme, .dark), "approval-known-dark")
 
     let q = CloudQuestion(id: "q1", appName: "Ledger", model: "big-model", messages: [
         .init(role: "system", text: "You are a careful assistant for a small accounting firm."),
@@ -124,7 +134,7 @@ MainActor.assumeIsolated {
         try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name + ".png"))
         print("wrote \(name).png")
     }
-    var models = ModelsContent(installed: Array(installed.prefix(2)), recommended: [rec], memoryGB: 32, job: .idle)
+    var models = ModelsContent(installed: [installed[0], installed[2]], recommended: [rec], memoryGB: 32, job: .idle)
     models.whereRuns = [ModelWhere(name: "gpt-oss:20b", where: .here, wordsPerSecond: 19)]
     let actions = ModelsActions(makeDefault: { _ in }, remove: { _ in }, download: { _ in }, chooseFile: {}, cancel: {},
                                 search: { _, _ in [] })
@@ -150,6 +160,9 @@ MainActor.assumeIsolated {
     renderForm(ModelsView(content: models, actions: actions), "models-online", size: NSSize(width: 580, height: 900))
     renderForm(OnlineEditView(online: models.online[1], offers: { _ in ["gpt-5.5", "gpt-5.5-mini", "gpt-5", "gpt-4.1", "o4"] },
                               save: { _, _ in nil }, done: {}), "online-edit", size: NSSize(width: 460, height: 560))
+    let newApp = NewApp(appName: "DeepChat", address: "http://127.0.0.1:47631", key: "sk-local-example-key-shown-only-once")
+    renderForm(NewAppView(add: { _ in newApp }, done: {}), "new-app", size: NSSize(width: 440, height: 170))
+    renderForm(NewAppView(made: newApp, add: { _ in newApp }, done: {}), "new-app-key", size: NSSize(width: 440, height: 280))
     let samples = [app("Study Notes", minutesAgo: 1), app("Paper Search", minutesAgo: 0), app("Code Helper", minutesAgo: 4)]
     let answers = [AppActivity(app: "Study Notes", at: now, where: [.init(name: "Mac mini", done: 34), .init(name: "Studio PC", done: 12)]),
                    AppActivity(app: "Code Helper", at: now.addingTimeInterval(-240), where: [.init(name: "Studio PC", done: 58), .init(name: "Mac mini", done: 21), .init(name: "This computer", done: 6)])]
@@ -217,6 +230,10 @@ MainActor.assumeIsolated {
     let big = [Job(id: "9", app: "Study Notes", name: "Search 2,400 papers", state: "running", pieces: 2400, done: 1512, secondsLeft: 95, computers: [], places: [
         .init(id: "e", name: "Home server", running: 0, done: 702), .init(id: "b", name: "Mac mini", running: 6, done: 318),
         .init(id: "c", name: "Studio PC", running: 8, done: 428), .init(id: "", name: "MacBook Air", running: 4, done: 64)])]
+    // One model too big for any of them, split the way pool.PlanCombine
+    // splits it: by the memory each may use, 96, 48, 24 and 18 GB.
+    var joined = home
+    joined.split = .init(model: "qwen3:235b", busy: true, parts: [("e", 96.0), ("c", 48), ("", 24), ("b", 18)].map { .init(id: $0.0, gb: 142 * $0.1 / 186) })
     var fleet = spread
     fleet.online = []
     fleet.elsewhere = [.init(id: "e", computer: "Home server", models: ["gpt-oss:120b", "qwen3.8:27b"]),
@@ -226,6 +243,8 @@ MainActor.assumeIsolated {
     for dark in [false, true] {
         let end = dark ? "-dark" : ""
         product(computersPreview(home, near, jobs: big), "product-computers" + end, title: "Computers", size: NSSize(width: 580, height: 560), dark: dark)
+        product(computersPreview(joined, near), "product-split" + end, title: "Computers", size: NSSize(width: 580, height: 490), dark: dark)
+        product(computersPreview(home, near), "product-storage" + end, title: "Computers", size: NSSize(width: 580, height: 1000), dark: dark)
         product(activityPreview(looked(big + finished), home), "product-activity" + end, title: "Activity", size: NSSize(width: 580, height: 560), dark: dark)
         product(appsProductPreview(), "product-apps" + end, title: "Apps", size: NSSize(width: 580, height: 560), dark: dark)
         product(ModelsView(content: fleet, actions: actions), "product-models" + end, title: "AI Models", size: NSSize(width: 580, height: 560), dark: dark)

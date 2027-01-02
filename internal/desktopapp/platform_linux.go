@@ -17,7 +17,7 @@ func trayIcon() []byte { return desktop.IconPNG(64) }
 
 func hideWindow(*exec.Cmd) {}
 
-func stopProcess(p *os.Process) { _ = p.Signal(syscall.SIGTERM) }
+func stopProcess(_ string, p *os.Process) { _ = p.Signal(syscall.SIGTERM) }
 
 func readPID(dir string) (int, error) { return runfile.PID(dir) }
 

@@ -345,6 +345,13 @@ func poolRoutes(cfg Config, rt *router, mux *http.ServeMux) {
 			"laptop":      rd.HasBattery,
 			"idle_known":  rd.IdleKnown,
 		}
+		var own *pool.Hosting
+		if rt != nil && rt.cmb != nil {
+			own = rt.cmb.hostingNow()
+		}
+		if v := splitNow(id, own, n.Live()); v != nil {
+			reply["split"] = v
+		}
 		if extension.PoolReply != nil {
 			if err := extension.PoolReply(cfg, reply); err != nil {
 				internal(w)

@@ -233,7 +233,7 @@ function viewSettings() {
   else body = tabApps();
   return `<div class="window"><div class="tabs">${tabs.map(([k, t]) =>
     `<button data-tab="${k}" class="${ui.tab === k ? "on" : ""}">${t}${k === "apps" && S?.pending?.length ? ` (${S.pending.length})` : ""}</button>`).join("")}</div>
-    <div class="scroll">${body}${errorLine()}</div>${ui.tab === "computers" ? computerDialogs() : ""}${ui.tab === "models" && ui.sheet ? togetherSheet() : ""}${ui.tab === "run" && ui.find ? findDialog() : ""}</div>`;
+    <div class="scroll">${body}${errorLine()}</div>${ui.tab === "computers" ? computerDialogs() : ""}${ui.tab === "models" && ui.sheet ? togetherSheet() : ""}${ui.tab === "run" && ui.find ? findDialog() : ""}${ui.tab === "apps" && ui.newApp ? newAppDialog() : ""}</div>`;
 }
 
 function tabGeneral() {
@@ -341,6 +341,18 @@ function askedBy(app) {
   return shown.map((q) => `<div class="asked"><span>${esc(time(q.at))}</span><p>${esc(q.question || "A picture or file")}</p><span>${q.by === "This computer" ? "This computer" : esc(q.by)}</span></div>`).join("");
 }
 
+const tokens = (n) => Number(n).toLocaleString("en-GB") + " tokens";
+
+// How much a model can take in at once: Automatic, or the person's choice.
+function roomSelect(m) {
+  const r = m.room;
+  if (!r) return "";
+  if (!r.options?.length) return `<div class="sub">Room: ${tokens(r.tokens)} while your computers share it</div>`;
+  return `<div class="sub room">Room: <select data-act="setRoom" data-name="${esc(m.name)}" aria-label="Room for ${esc(m.name)}" title="How much it can take in at once">
+    <option value="0" ${r.chosen ? "" : "selected"}>Automatic (${tokens(r.chosen ? r.automatic : r.tokens)})</option>${(r.options || []).map((o) =>
+    `<option value="${Number(o.tokens)}" ${o.tokens === r.chosen ? "selected" : ""}>${tokens(o.tokens)}${o.fits ? "" : " · may not fit"}</option>`).join("")}</select></div>`;
+}
+
 function tabModels() {
   if (!S.status?.ollama?.ok) {
     return elsewhereSection() + `<div class="group-title">AI engine</div>` + engineCard() + biggerSection();
@@ -360,8 +372,9 @@ function tabModels() {
       </div></div></div>
       <p class="note">${esc([bigger()?.in_use ? "" : note, "Apps get this one unless they ask for another."].filter(Boolean).join(" "))}</p>
       <div class="group-title">On ${esc(here())}</div><div class="group">${ms.map((m) =>
-        `<div class="row"><div class="grow">${esc(m.name)}${whereLine(m.name) ? `<div class="sub">${whereLine(m.name)}</div>` : ""}</div><div class="value">${sizeOf(m.size_bytes)}</div>
-          <button class="icon danger" title="Remove" data-act="deleteModel" data-name="${esc(m.name)}">Remove</button></div>`).join("")}</div>`;
+        `<div class="row"><div class="grow">${esc(m.name)}${whereLine(m.name) ? `<div class="sub">${whereLine(m.name)}</div>` : ""}${roomSelect(m)}</div><div class="value">${sizeOf(m.size_bytes)}</div>
+          <button class="icon danger" title="Remove" data-act="deleteModel" data-name="${esc(m.name)}">Remove</button></div>`).join("")}</div>
+      ${ms.some((m) => m.room) ? `<p class="note">Room is how much a model can take in at once: long messages, files and an app's instructions. More room uses more memory. A thousand tokens is about 750 words.</p>` : ""}`;
   }
   out += elsewhereSection();
   out += downloadCard();
@@ -500,8 +513,29 @@ function tabApps() {
         ${String(a.id).startsWith("phone:") ? "" : `<label class="muted"><input type="checkbox" data-act="appJobs" data-id="${esc(a.id)}" ${a.jobs ? "checked" : ""}> Can run jobs</label>`}
         <button class="danger" data-act="revoke" data-id="${esc(a.id)}" data-name="${esc(a.app_name)}">Remove</button></div>`).join("")
       : `<div class="row muted">No apps yet. An app asks to connect with its Connect Trace button, and you approve it.</div>`}</div>
-    <p class="note">Removing an app cuts it off at once. It can ask to connect again.</p>`;
+    <p class="note">Removing an app cuts it off at once. It can ask to connect again.</p>
+    <div class="group" style="margin-top:14px"><div class="row"><div class="grow"><div class="label">Connect another app</div>
+      <div class="sub">For an app that asks for an address and a key.</div></div>
+      <button data-act="newApp">Connect…</button></div></div>`;
   return out;
+}
+
+// Connects an app with no Connect Trace button: the person names it, then
+// copies the address and key into it. The key is shown this once.
+function newAppDialog() {
+  const d = ui.newApp;
+  if (!d.key) return `<div class="overlay"><div class="dialog"><h2>Connect Another App</h2>
+    <p style="margin:0">Give it the app's name, so you know which one it is.</p>
+    <input type="text" id="newAppName" maxlength="64" placeholder="App name, for example DeepChat" value="${esc(d.name)}">
+    ${d.error ? `<p class="note warn" style="margin:0">${esc(d.error)}</p>` : ""}
+    <div class="actions"><button data-act="newAppDone" ${d.busy ? "disabled" : ""}>Cancel</button><button class="primary" data-act="newAppMake" ${d.busy ? "disabled" : ""}>Continue</button></div></div></div>`;
+  const field = (what, label, value) => `<div><div class="label">${label}</div><div class="inline"><input type="text" readonly aria-label="${label}" value="${esc(value)}">
+    <button data-act="newAppCopy" data-what="${what}">${d.copied === what ? "Copied" : "Copy"}</button></div></div>`;
+  return `<div class="overlay"><div class="dialog"><h2>Paste These Into ${esc(d.app_name)}</h2>
+    ${field("address", "Address", d.address + "/v1")}
+    ${field("key", "Key", d.key)}
+    <p class="note" style="margin:0">Choose “OpenAI compatible” in the app. If it adds /v1 to the address itself, leave that part off. The key is shown only now.</p>
+    <div class="actions"><button class="primary" data-act="newAppDone">Done</button></div></div></div>`;
 }
 
 
@@ -606,16 +640,24 @@ function computerMap(removable) {
   const all = [{ id: "", name: "This computer", kind: p.self.name, s: p.self, here: true, state: "Ready" }, ...others];
   const here = all.filter((m) => m.here), sum = (k) => here.reduce((n, m) => n + num(m.s[k]), 0);
   const stat = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
+  // The model they run together, and the part each holds.
+  const split = p.split && Array.isArray(p.split.parts) && p.split.parts.length ? p.split : null;
+  const size = (gb) => gb < 9.95 ? `${gb.toFixed(1)} GB` : `${Math.round(gb)} GB`;
+  const whole = split ? split.parts.reduce((n, q) => n + num(q.gb), 0) : 0;
+  const splitBar = split ? `<div class="split${split.ready ? "" : " loading"}"><div class="split-top"><b>${esc(split.model)}</b><span>${whole ? `${size(whole)}, split` : "Split"} between ${split.parts.length} computers</span></div>
+    <div class="shares">${split.parts.map((q, i) => `<i class="c${i % 6}" style="width:${whole ? 100 * num(q.gb) / whole : 100 / split.parts.length}%"></i>`).join("")}</div></div>` : "";
   const tile = (m) => {
-    const n = m.here ? num(pieces[m.id]) : 0, busy = n > 0 || (m.id !== "" && m.here && num(m.s.busy) > 0);
+    const part = split && m.here ? split.parts.findIndex((q) => q.id === m.id) : -1;
+    const holds = part < 0 ? "" : !split.ready ? "Loading its part" : num(split.parts[part].gb) ? `Holds ${size(num(split.parts[part].gb))}` : split.busy ? "Answering" : "Holds a part";
+    const n = m.here ? num(pieces[m.id]) : 0, busy = n > 0 || (part >= 0 && split.busy) || (m.id !== "" && m.here && num(m.s.busy) > 0);
     const card = String(m.s.graphics || "").replace(/Apple |NVIDIA |GeForce |AMD |Radeon |Intel /g, "");
     const gpu = num(m.s.gpu_cores) ? `${esc(card)} · ${num(m.s.gpu_cores)}-core GPU` : num(m.s.graphics_gb) ? `${esc(card)} · ${num(m.s.graphics_gb)} GB` : esc(card);
-    return `<div class="machine${busy ? " busy" : ""}${m.here ? "" : " away"}"><div class="top">${iconFor(m.kind || m.name)}<b>${esc(m.name)}</b>
+    return `<div class="machine${busy ? " busy" : ""}${m.here ? "" : " away"}${part < 0 ? "" : ` part p${part % 6}`}"><div class="top">${iconFor(m.kind || m.name)}<b>${esc(m.name)}</b>
         ${m.id && removable ? `<button class="x" data-act="removeComputer" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.name)}" title="Remove">×</button>` : ""}</div>
       <span>${[num(m.s.cores) ? `${num(m.s.cores)} cores` : "", num(m.s.memory_gb) >= 1 ? `${Math.round(num(m.s.memory_gb))} GB` : ""].filter(Boolean).join(" · ")}</span>
       <span title="${esc(m.s.graphics || "")}">${gpu}</span>
       ${num(m.s.free_disk_gb) >= 1 ? `<span>${space(num(m.s.free_disk_gb))} free</span>` : ""}
-      <span class="state">${n ? `Running ${n} ${n === 1 ? "piece" : "pieces"}` : busy ? "Answering" : m.state}${m.s.away && m.s.can_wake && m.s.waking !== "waking" ? ` <button class="link" data-act="wakeComputer" data-id="${esc(m.id)}">${m.s.waking === "failed" ? "Try again" : "Wake"}</button>` : ""}</span></div>`;
+      <span class="state">${n ? `Running ${n} ${n === 1 ? "piece" : "pieces"}` : holds ? `<i class="dot c${part % 6}"></i>${holds}` : busy ? "Answering" : m.state}${m.s.away && m.s.can_wake && m.s.waking !== "waking" ? ` <button class="link" data-act="wakeComputer" data-id="${esc(m.id)}">${m.s.waking === "failed" ? "Try again" : "Wake"}</button>` : ""}</span></div>`;
   };
   const stuck = others.filter((m) => m.s.away && m.s.waking === "failed").map((m) => esc(m.name));
   const wakeNote = stuck.length ? `<p class="note">Press a key on ${stuck.join(" and ")} to wake it. To wake a computer from here, it has to allow that: on a Mac, "Wake for network access" in System Settings; on Windows, "Allow this device to wake the computer" for its network adapter in Device Manager. A cable works best.</p>` : "";
@@ -625,7 +667,7 @@ function computerMap(removable) {
   const title = all.length === 1 ? "This computer" : here.length === all.length ? `${all.length} computers, working as one` : `${here.length} of ${all.length} computers here now`;
   return `<div class="group together"><div class="label">${title}</div>
     <div class="stats">${stat(sum("cores"), "processor cores")}${sum("gpu_cores") ? stat(sum("gpu_cores"), "graphics cores") : ""}${stat(Math.round(sum("memory_gb")) + " GB", "memory")}${sum("graphics_gb") ? stat(sum("graphics_gb") + " GB", "on graphics cards") : ""}${sum("free_disk_gb") >= 1 ? stat(space(sum("free_disk_gb")), "storage free") : ""}</div>
-    <div class="map">${tile(all[0])}<div class="stem"></div><div class="branches">${others.length ? others.map(tile).join("")
+    ${splitBar}<div class="map">${tile(all[0])}<div class="stem"></div><div class="branches">${others.length ? others.map(tile).join("")
       : `<div class="machine empty"><b>+</b><span>Connect another<br>and it adds up here</span></div>`}</div></div></div>${wakeNote}${versions}`;
 }
 
@@ -1004,6 +1046,18 @@ async function showActivity() {
   await refresh(true);
 }
 
+// Copies text, and says whether it worked.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* try the older way */ }
+  let done = false;
+  const t = document.createElement("textarea");
+  t.value = text; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(t); t.select();
+  try { done = document.execCommand("copy"); } catch { /* nothing more to try */ }
+  t.remove();
+  return done;
+}
+
 function readInputs() {
   const q = document.getElementById("query"); if (q) ui.query = q.value;
   const l = document.getElementById("link"); if (l) ui.link = l.value;
@@ -1112,15 +1166,7 @@ const actions = {
   async copyPhoneLink() {
     const link = pool()?.phone_pairing?.url;
     if (!link) return;
-    let done = false;
-    try { await navigator.clipboard.writeText(link); done = true; } catch { /* try the older way */ }
-    if (!done) {
-      const t = document.createElement("textarea");
-      t.value = link; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;left:-9999px;top:0";
-      document.body.appendChild(t); t.select();
-      try { done = document.execCommand("copy"); } catch { /* nothing more to try */ }
-      t.remove();
-    }
+    const done = await copyText(link);
     ui.copied = done;
     render();
     if (done) setTimeout(() => { ui.copied = false; render(); }, 2000);
@@ -1182,6 +1228,25 @@ const actions = {
   revoke(el) {
     if (confirm(`Remove ${el.dataset.name}? It will need to ask again to use Trace Engine.`)) act(() => call("revoke", el.dataset.id));
   },
+  newApp() { ui.newApp = { name: "" }; render(); document.getElementById("newAppName")?.focus(); },
+  newAppDone() {
+    if (ui.newApp?.busy) return; // closing now would lose a key that is already made
+    ui.newApp = null; refresh(true);
+  },
+  async newAppMake() {
+    const d = ui.newApp;
+    if (!d || d.busy || d.key) return;
+    d.name = document.getElementById("newAppName")?.value.trim() || "";
+    if (!d.name) { d.error = "Type the app's name."; render(); return; }
+    d.busy = true; d.error = ""; render();
+    try { Object.assign(d, await call("addApp", d.name)); }
+    catch (e) { d.error = String(e?.message || e || "Trace Engine couldn't finish that. Try again."); }
+    d.busy = false; render();
+  },
+  async newAppCopy(el) {
+    const d = ui.newApp, what = el.dataset.what;
+    if (await copyText(what === "key" ? d.key : d.address + "/v1")) { d.copied = what; render(); }
+  },
   approve: (el) => act(() => call("approve", el.dataset.code)),
   deny: (el) => act(() => call("deny", el.dataset.code)),
   search: runSearch,
@@ -1229,12 +1294,19 @@ document.addEventListener("change", (e) => {
   if (a === "findable") act(() => call("setFindable", e.target.checked));
   if (a === "appJobs") act(() => call("setAppJobs", e.target.dataset.id, e.target.checked));
   if (a === "rulePct") act(() => call("setRules", { max_memory_pct: Number(e.target.value) }));
+  if (a === "setRoom") {
+    const n = Number(e.target.value), m = installed().find((x) => x.name === e.target.dataset.name);
+    const tight = m?.room?.options?.some((o) => o.tokens === n && !o.fits);
+    if (tight && !confirm(`${tokens(n)} probably won't fit in ${here()}'s memory with ${m.name}, so answers could be slow. Use it anyway?`)) { render(); return; }
+    act(() => call("setRoom", e.target.dataset.name, n));
+  }
   if (a === "setDefault") { const name = e.target.value; confirmWhere(name, () => act(() => call("setDefault", name))); }
 });
 
 document.addEventListener("input", (e) => {
   if (e.target.id === "farSearch") { ui.farSearch = e.target.value; render(); }
   if (e.target.id === "findText" && ui.find) { ui.find.typed = e.target.value; runFind(); }
+  if (e.target.id === "newAppName" && ui.newApp) ui.newApp.name = e.target.value;
 });
 
 document.addEventListener("toggle", (e) => {
@@ -1265,6 +1337,11 @@ document.addEventListener("keydown", (e) => {
   }
   if (ui.find) {
     if (e.key === "Escape") actions.findCancel();
+    return;
+  }
+  if (ui.newApp) {
+    if (e.key === "Escape") actions.newAppDone();
+    if (e.key === "Enter" && e.target.id === "newAppName") { e.preventDefault(); actions.newAppMake(); }
     return;
   }
   if (ui.join || ui.add) {

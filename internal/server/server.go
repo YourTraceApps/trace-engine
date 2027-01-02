@@ -128,7 +128,13 @@ func New(cfg Config) http.Handler {
 			// With a managed copy installed, Ollama is "not running", not "not installed".
 			m.Installed = func() bool { return models.OllamaOnDisk() || sup.State().Installed }
 		}
+		m.Memory = func() models.Memory {
+			return models.Memory{GB: memoryGB(cfg, thisSystem), GPUGB: float64(thisSystem().GPUMemoryGB), Limit: sharedLimit(cfg)}
+		}
 		cfg.Models = m
+	}
+	if m, ok := cfg.Models.(*models.Manager); ok && m.Chosen == nil && cfg.Store != nil {
+		m.Chosen = chosenRoom(cfg)
 	}
 	if cfg.FreeDisk == nil {
 		cfg.FreeDisk = func() float64 { return models.FreeDiskGB(models.ModelsDir()) }
@@ -209,7 +215,7 @@ func New(cfg Config) http.Handler {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/messages/count_tokens":
 			countTokens(w, r)
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
-			listModels(cfg, w, r)
+			listModels(cfg, rt, w, r)
 		case jb != nil && (r.URL.Path == "/v1/jobs" || strings.HasPrefix(r.URL.Path, "/v1/jobs/")):
 			jb.app(w, r)
 		default:
@@ -524,14 +530,20 @@ func coding(r *http.Request) bool {
 	if r.URL.Path != "/v1/chat/completions" {
 		return true
 	}
+	_, ok := codingApp(r)
+	return ok
+}
+
+// codingApp is the coding tool a request comes from, if it is one.
+func codingApp(r *http.Request) (string, bool) {
 	if g, ok := auth.GrantFrom(r.Context()); ok {
 		for _, t := range CodingTools {
-			if g.AppName == t {
-				return true
+			if strings.EqualFold(g.AppName, t) { // people type these names too
+				return t, true
 			}
 		}
 	}
-	return false
+	return "", false
 }
 
 // countTokens answers Claude Code's token count with an estimate (about
@@ -556,11 +568,14 @@ type modelEntry struct {
 	Computers []string `json:"computers,omitempty"`
 	// Default marks the one "default" gives.
 	Default bool `json:"default,omitempty"`
+	// ContextLength is the room the model has, in tokens. Left out when it
+	// isn't known, as for an online model.
+	ContextLength int `json:"context_length,omitempty"`
 }
 
 // listModels answers /v1/models itself, so models the gateway made stay
 // hidden and the answer is quick.
-func listModels(cfg Config, w http.ResponseWriter, r *http.Request) {
+func listModels(cfg Config, rt *router, w http.ResponseWriter, r *http.Request) {
 	list, err := cfg.Models.Models(r.Context())
 	if err != nil {
 		writeErr(w, err)
@@ -590,9 +605,25 @@ func listModels(cfg Config, w http.ResponseWriter, r *http.Request) {
 	out.NotReady = notReadyNow(cfg)
 	out.Data = append(out.Data, biggerModels(cfg)...)
 	out.Data = append(out.Data, cloudModels(cfg)...)
-	for i := range out.Data {
-		out.Data[i].Default = def != "" && pool.CanonicalModel(out.Data[i].ID) == def
+	// An online or bigger model picked as the one in use is what "default"
+	// gives. A phone that may not go online gets the pool's own model.
+	if c, err := chosenModel(cfg, r.Context()); err == nil {
+		online, _ := phoneMayGoOnline(cfg, r.Context())
+		if strings.HasPrefix(c, cloud.Prefix) && online || strings.HasPrefix(c, bigger.Prefix) {
+			def = pool.CanonicalModel(c)
+		}
 	}
+	has := func(e modelEntry) bool { return pool.CanonicalModel(e.ID) == def }
+	if def != "" && !slices.ContainsFunc(out.Data, has) {
+		// Nothing can answer with it now: mark the one standing in.
+		if d, err := defaultModel(cfg, r.Context()); err == nil {
+			def = pool.CanonicalModel(d)
+		}
+	}
+	for i := range out.Data {
+		out.Data[i].Default = def != "" && has(out.Data[i])
+	}
+	addRoom(cfg, rt, r, out.Data)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
 }
@@ -754,7 +785,16 @@ func defaultModel(cfg Config, ctx context.Context) (string, error) {
 			Message: "No model is installed. Open Trace Engine to download one."}
 	}
 	def := ModelInUse(cfg.Store, cfg.Pool)
-	return orderDefaultFirst(list, def)[0].Name, nil
+	first := orderDefaultFirst(list, def)[0].Name
+	if def == "" || cfg.Pool == nil || pool.CanonicalModel(first) == def {
+		return first, nil
+	}
+	// Chosen and not here: the same stand-in the router uses.
+	have := make([]pool.ModelInfo, len(list))
+	for i, m := range list {
+		have[i] = pool.ModelInfo{Name: m.Name, SizeBytes: m.Size}
+	}
+	return standIn(have, sizeOf(def, pool.Status{}, cfg.Pool.Live()), memoryGB(cfg, thisSystem)), nil
 }
 
 // tapUsage counts tokens on chat replies, per grant or phone. Only counts

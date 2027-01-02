@@ -125,11 +125,21 @@ func oauthRoutes(cfg Config) http.Handler {
 		key, _, err := cfg.Flows.Poll(r.Context(), p["device_code"], tokenWait)
 		switch {
 		case err == nil:
-			writeJSON(w, http.StatusOK, map[string]any{
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			sent := json.NewEncoder(w).Encode(map[string]any{
 				"access_token": key,
 				"token_type":   "Bearer",
 				"base_url":     "http://127.0.0.1:" + strconv.Itoa(cfg.Port) + "/v1",
 			})
+			if sent == nil {
+				if err := http.NewResponseController(w).Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+					sent = err
+				}
+			}
+			if err := cfg.Flows.Delivered(p["device_code"], sent == nil && r.Context().Err() == nil); err != nil && cfg.Log != nil {
+				cfg.Log.Warn("could not finish a connection", "err", err)
+			}
 		case errors.Is(err, connect.ErrPending):
 			oauthError(w, http.StatusBadRequest, "authorization_pending", "Waiting for approval in Trace Engine.")
 		case errors.Is(err, connect.ErrDenied):
@@ -365,6 +375,43 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
+	// A key made by hand, for an app with a box for an address and a key but
+	// no Connect Trace button. It is in this answer only.
+	mux.HandleFunc("POST /admin/apps", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			apierr.Write(w, http.StatusBadRequest, "invalid_request_error", "bad_body", "Send JSON with a name.")
+			return
+		}
+		name := strings.TrimSpace(in.Name)
+		if !connect.ValidName(name) {
+			apierr.Write(w, http.StatusBadRequest, "invalid_request_error", "bad_name", "Give the app a name of up to 64 letters.")
+			return
+		}
+		grants, err := cfg.Store.List()
+		if err != nil {
+			apierr.Write(w, http.StatusInternalServerError, "server_error", "state_unavailable", "Could not read connected apps.")
+			return
+		}
+		for _, g := range grants {
+			if !g.Revoked && strings.EqualFold(g.AppName, name) {
+				apierr.Write(w, http.StatusConflict, "conflict", "name_in_use",
+					"An app called "+g.AppName+" is already connected. Remove it first, or use another name.")
+				return
+			}
+		}
+		key, g, err := cfg.Store.CreateGrant(name)
+		if err != nil {
+			apierr.Write(w, http.StatusInternalServerError, "server_error", "create_failed", "Could not save the app.")
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]string{
+			"id": g.ID, "app_name": g.AppName, "key": key,
+			"address": "http://127.0.0.1:" + strconv.Itoa(cfg.Port),
+		})
+	})
 	mux.HandleFunc("GET /admin/system", func(w http.ResponseWriter, r *http.Request) {
 		sys := thisSystem()
 		out := map[string]any{"system": sys, "choices": models.Choices, "recommended": nil}
@@ -380,10 +427,18 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 			return
 		}
 		def, _ := defaultModel(cfg, r.Context())
-		out := []map[string]any{}
+		out, rooms := []map[string]any{}, roomerOf(cfg)
 		for _, m := range orderDefaultFirst(list, def) {
-			out = append(out, map[string]any{"name": m.Name, "size_bytes": m.Size, "default": m.Name == def,
-				"tools": m.Has("tools")})
+			e := map[string]any{"name": m.Name, "size_bytes": m.Size, "default": m.Name == def,
+				"tools": m.Has("tools")}
+			if rt.split(pool.CanonicalModel(m.Name)) {
+				e["room"] = map[string]any{"tokens": models.TargetContext, "automatic": models.TargetContext, "chosen": 0, "options": []models.Option{}}
+			} else if rooms != nil {
+				if i, ok := rooms.RoomInfo(r.Context(), m.Name); ok {
+					e["room"] = map[string]any{"tokens": i.Tokens, "automatic": i.Automatic, "chosen": i.Chosen, "options": i.Options}
+				}
+			}
+			out = append(out, e)
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
@@ -491,11 +546,21 @@ func adminRoutes(cfg Config, rt *router) http.Handler {
 		if def, _ := cfg.Store.Setting(defaultModelKey); def == in.Model {
 			_ = cfg.Store.SetSetting(defaultModelKey, "")
 		}
+		_ = cfg.Store.SetSetting(roomKey(in.Model), "")
+		// Its copies with more room go too, or its space isn't freed.
+		if list, err := cfg.Ollama.Tags(r.Context()); err == nil {
+			for _, m := range list {
+				if models.IsCopyOf(m.Name, in.Model) {
+					_ = cfg.Ollama.Delete(r.Context(), m.Name)
+				}
+			}
+		}
 		if f, ok := cfg.Models.(forgetter); ok {
 			f.Forget()
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
+	mux.HandleFunc("POST /admin/models/room", func(w http.ResponseWriter, r *http.Request) { setRoom(cfg, w, r) })
 	mux.HandleFunc("POST /admin/models/pull", func(w http.ResponseWriter, r *http.Request) { pullModel(cfg, w, r) })
 	mux.HandleFunc("POST /admin/apps/{id}/revoke", func(w http.ResponseWriter, r *http.Request) {
 		err := cfg.Store.Revoke(r.PathValue("id"))

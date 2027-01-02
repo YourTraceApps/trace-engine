@@ -3,9 +3,13 @@ package models_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"aigate/internal/models"
 	"aigate/internal/ollama"
@@ -56,6 +60,50 @@ func TestCheckStates(t *testing.T) {
 	m.Installed = func() bool { return false }
 	if c := code(m.Check(ctx)); c != "ollama_not_installed" {
 		t.Fatalf("missing: %s", c)
+	}
+}
+
+// A request that goes away while it asks must not leave "not running" behind
+// for the apps that ask next.
+func TestCancelledCheckIsNotKept(t *testing.T) {
+	m := manager(t, ollamatest.New(t))
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = m.Check(gone)
+	if err := m.Check(context.Background()); err != nil {
+		t.Fatalf("after a cancelled check: %v", err)
+	}
+}
+
+// A caller with little time is let go on time by an Ollama that is stuck, and
+// its giving up is not kept as "not running" either.
+func TestShortCheckIsLetGoAndNotKept(t *testing.T) {
+	var stuck atomic.Bool
+	stuck.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if stuck.Load() {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{"version":"0.40.16"}`))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	m := models.New(ollama.New(u))
+	m.Installed = func() bool { return true }
+
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if c := code(m.Check(short)); c != "ollama_not_running" {
+		t.Fatalf("stuck: %q", c)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("held for %v", d)
+	}
+	stuck.Store(false)
+	if err := m.Check(context.Background()); err != nil {
+		t.Fatalf("after a check that ran out of time: %v", err)
 	}
 }
 

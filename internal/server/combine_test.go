@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
@@ -256,6 +257,19 @@ func TestCombinedRequestGoesToHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	hostReady(t, host, "big:30b", worker, asker)
+
+	// Together it has the usual room, and the list says so.
+	req, _ := http.NewRequest("GET", host.app.URL+"/v1/models", nil)
+	req.Host = "127.0.0.1:47631"
+	req.Header.Set("Authorization", "Bearer "+host.key)
+	list, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { list.Body.Close() })
+	if b := readBody(t, list); !strings.Contains(b, `"default":true,"context_length":16384`) {
+		t.Fatalf("room while together: %s", b)
+	}
 
 	_, _, _, servers, _ := host.run.state()
 	if len(servers) != 1 || len(servers[0].RPC) != 1 || !strings.HasPrefix(servers[0].RPC[0], "127.0.0.1:") ||

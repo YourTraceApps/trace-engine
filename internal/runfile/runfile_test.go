@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -105,5 +106,39 @@ func TestSecret(t *testing.T) {
 	runfile.RemoveSecret(dir)
 	if _, err := runfile.ReadSecret(dir); err == nil {
 		t.Fatal("secret not removed")
+	}
+}
+
+// A gateway that was ended can't clear its own file.
+func TestRemoveStopped(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	ended := cmd.Process.Pid
+	for _, c := range []struct {
+		name     string
+		file     int
+		stopped  int
+		left, ok bool
+	}{
+		{"its own file", ended, ended, false, true},
+		{"a newer gateway's file", os.Getpid(), ended, true, true},
+		{"still running", os.Getpid(), os.Getpid(), true, false},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "gateway.json")
+		if err := os.WriteFile(path, []byte(fmt.Sprintf(`{"port":47631,"pid":%d}`, c.file)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := runfile.RemoveStopped(dir, c.stopped); (err == nil) != c.ok {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if _, err := os.Stat(path); (err == nil) != c.left {
+			t.Fatalf("%s: file left: %v", c.name, err == nil)
+		}
+	}
+	if err := runfile.RemoveStopped(t.TempDir(), ended); err != nil {
+		t.Fatalf("no file: %v", err)
 	}
 }

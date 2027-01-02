@@ -40,8 +40,13 @@ func ollamaStatus(cfg Config, system func() models.System) pool.StatusSource {
 			}
 		}
 		if list, err := cfg.Models.Models(octx); err == nil {
+			rooms := roomerOf(cfg)
 			for _, m := range list {
-				s.Models = append(s.Models, pool.ModelInfo{Name: pool.CanonicalModel(m.Name), SizeBytes: m.Size})
+				info := pool.ModelInfo{Name: pool.CanonicalModel(m.Name), SizeBytes: m.Size}
+				if rooms != nil {
+					info.Context = rooms.Room(octx, m.Name, false)
+				}
+				s.Models = append(s.Models, info)
 			}
 		}
 		if extension.Status != nil {

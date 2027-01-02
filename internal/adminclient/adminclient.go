@@ -144,6 +144,19 @@ type Model struct {
 	Name      string `json:"name"`
 	SizeBytes int64  `json:"size_bytes"`
 	Default   bool   `json:"default"`
+	Room      *Room  `json:"room,omitempty"`
+}
+
+// Room is how much a model can take in at once, in tokens, and the choices.
+// There are none while it runs on several computers together.
+type Room struct {
+	Tokens    int `json:"tokens"`
+	Automatic int `json:"automatic"`
+	Chosen    int `json:"chosen"` // 0 for Automatic
+	Options   []struct {
+		Tokens int  `json:"tokens"`
+		Fits   bool `json:"fits"`
+	} `json:"options"`
 }
 
 // Choice is a recommended model.
@@ -196,6 +209,21 @@ func (c *Client) Approve(ctx context.Context, code string) error {
 
 func (c *Client) Deny(ctx context.Context, code string) error {
 	return c.call(ctx, http.MethodPost, "/admin/pending/"+code+"/deny", nil, nil)
+}
+
+// NewApp is an app connected by hand. Key is given once and cannot be read
+// again.
+type NewApp struct {
+	ID      string `json:"id"`
+	AppName string `json:"app_name"`
+	Address string `json:"address"`
+	Key     string `json:"key"`
+}
+
+// AddApp makes a key for an app that has no Connect Trace button.
+func (c *Client) AddApp(ctx context.Context, name string) (NewApp, error) {
+	var a NewApp
+	return a, c.call(ctx, http.MethodPost, "/admin/apps", map[string]string{"name": name}, &a)
 }
 
 func (c *Client) Revoke(ctx context.Context, id string) error {
@@ -276,6 +304,11 @@ func (c *Client) StartDownload(ctx context.Context, model string, makeDefault bo
 // CancelDownload stops the background download.
 func (c *Client) CancelDownload(ctx context.Context) error {
 	return c.call(ctx, http.MethodPost, "/admin/downloads/cancel", map[string]any{}, nil)
+}
+
+// SetRoom chooses a model's room in tokens, 0 for Automatic.
+func (c *Client) SetRoom(ctx context.Context, model string, tokens int) error {
+	return c.call(ctx, http.MethodPost, "/admin/models/room", map[string]any{"model": model, "tokens": tokens}, nil)
 }
 
 // DeleteModel removes an installed model.
