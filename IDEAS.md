@@ -3,7 +3,7 @@
 The core of Trace Engine stays small: connect the computers you own, send
 each question to the right one, and spread jobs across them. The things
 below would make it more useful, and nobody is building them yet
-([ROADMAP.md](ROADMAP.md) has what is being worked on). Pick one,
+([ROADMAP.md](ROADMAP.md) has where it is heading). Pick one,
 open an issue to say so, and read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Small, good for a first change
