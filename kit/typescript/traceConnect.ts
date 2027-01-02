@@ -14,6 +14,7 @@
 
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { connect as dial } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -37,11 +38,25 @@ export interface Connection {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** True if something answers on this port. */
+const answers = (p: number) =>
+  new Promise<boolean>((resolve) => {
+    const s = dial({ host: "127.0.0.1", port: p });
+    const done = (ok: boolean) => {
+      s.destroy();
+      resolve(ok);
+    };
+    s.setTimeout(1000, () => done(false));
+    s.once("connect", () => done(true));
+    s.once("error", () => done(false));
+  });
+
+/** The port, if Trace Engine answers there. A crash can leave the file behind. */
 async function port(): Promise<number | null> {
   try {
     const raw = await readFile(join(STATE_DIR, "gateway.json"), "utf8");
     const p = Number(JSON.parse(raw).port);
-    return Number.isInteger(p) && p > 0 ? p : null;
+    return Number.isInteger(p) && p > 0 && p < 65536 && (await answers(p)) ? p : null;
   } catch {
     return null;
   }

@@ -23,6 +23,8 @@ type Model struct {
 	LoadCtx int
 	// Size is the size on disk in bytes.
 	Size int64
+	// Layers is how many layers /api/show gives, 0 for none.
+	Layers int
 }
 
 // Fake is a scriptable Ollama.
@@ -38,6 +40,7 @@ type Fake struct {
 	creates  []string
 	loads    []string
 	fallback http.Handler
+	noShow   int // how many more /api/show calls fail
 
 	pulls     []string        // every /api/pull, by model name
 	cancelled []string        // held pulls whose caller went away
@@ -66,6 +69,9 @@ func (f *Fake) SetVersion(v string) { f.mu.Lock(); f.version = v; f.mu.Unlock() 
 
 // Fallback handles every path the fake does not script.
 func (f *Fake) Fallback(h http.Handler) { f.mu.Lock(); f.fallback = h; f.mu.Unlock() }
+
+// FailShow makes the next n /api/show calls fail.
+func (f *Fake) FailShow(n int) { f.mu.Lock(); f.noShow = n; f.mu.Unlock() }
 
 // Add installs a model.
 func (f *Fake) Add(m Model) {
@@ -172,6 +178,20 @@ func (f *Fake) handle(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		writeJSON(w, map[string]any{"models": list})
+	case r.URL.Path == "/api/show" && f.noShow > 0:
+		f.noShow--
+		w.WriteHeader(http.StatusInternalServerError)
+	case r.URL.Path == "/api/show":
+		var in struct{ Model string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		m, ok := f.models[in.Model]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			writeJSON(w, map[string]string{"error": "model not found"})
+			return
+		}
+		writeJSON(w, map[string]any{"model_info": map[string]any{"general.architecture": "fake",
+			"fake.context_length": m.TrainedCtx, "fake.block_count": m.Layers}})
 	case r.URL.Path == "/api/ps":
 		var list []map[string]any
 		for _, n := range f.order {
@@ -261,7 +281,7 @@ func (f *Fake) handle(w http.ResponseWriter, r *http.Request) {
 		f.creates = append(f.creates, in.Model+"<-"+in.From+":"+itoa(in.Parameters.NumCtx))
 		f.order = append(f.order, in.Model)
 		f.models[in.Model] = &Model{Name: in.Model, Capabilities: src.Capabilities,
-			TrainedCtx: src.TrainedCtx, LoadCtx: in.Parameters.NumCtx}
+			TrainedCtx: src.TrainedCtx, LoadCtx: in.Parameters.NumCtx, Size: src.Size, Layers: src.Layers}
 		writeJSON(w, map[string]string{"status": "success"})
 	case r.URL.Path == "/api/pull":
 		var in struct{ Model string }

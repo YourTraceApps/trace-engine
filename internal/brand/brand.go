@@ -11,5 +11,5 @@ const (
 	Scheme = "traceengine"
 	// Version is this version. The build scripts read it from here, and adding
 	// a server downloads the release with this number.
-	Version = "0.4.2"
+	Version = "0.4.3"
 )

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.3
+
+- **Connect another app:** make an address and key in Settings › Connected for
+  an app that has no Connect Trace button.
+- **Room for each model:** in AI Models, choose how much each model can take in
+  at once, or leave it on Automatic, which gives it as much as suits your
+  computer's memory. It was 16,384 tokens for every model.
+- Apps can see how much room each model has (`context_length` in the model
+  list), and a long question goes to a computer with room for it.
+- When the computer with a model is away, another model answers straight away:
+  the closest in size on this computer, instead of the largest. Asking for a
+  model by name no longer waits for a computer that is asleep and then fails.
+- Deleting a model also deletes the copies Trace Engine made of it.
+- **Computers** shows how a big AI model is split between your computers, and
+  how much of it each one holds.
+- The model list apps read now marks an online model as the default when it's
+  the one you chose.
+- Apps are no longer told the AI engine is off just after another request was
+  cancelled.
+- An app that reconnects keeps its old key until the new one has reached it, so
+  a dropped connection no longer leaves it without one.
+- Quitting on Windows clears the port file, so Connect Trace opens Trace Engine
+  again afterwards. The Swift, Python and TypeScript kits also check that
+  something answers on the port first.
+- Pressing Connect Trace while Trace Engine is turned off turns it on.
+- When an app asks to connect on a Mac, you see its logo or first letter.
+- Coding tools get their larger context however their name is typed.
+- The Apps page says what a Windows computer can do.
+- Phones are let in sooner after they pair.
+- The Connect Trace button for SwiftUI shows its outline in dark mode.
+
 ## 0.4.2
 
 - Choosing a model on another computer now shows as the one in use. It was

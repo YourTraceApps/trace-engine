@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -169,6 +170,14 @@ func (h *windowHost) routes(mux *http.ServeMux) {
 		for _, m := range ms {
 			if m.ID != r.PathValue("id") {
 				continue
+			}
+			// A Windows computer opens the others' apps and has no way yet to
+			// run its own for them.
+			for _, ms := range n.Live() {
+				if ms.Member.ID == m.ID && strings.HasPrefix(ms.Status.System, "windows/") {
+					poolError(w, http.StatusNotImplemented, "windows_apps", "Apps can run on your Macs and Linux computers. "+m.Name+" can open them from there.")
+					return
+				}
 			}
 			n.WakeWait(r.Context(), m, wakeWait)
 			there, done, err := n.OpenWindow(r.Context(), m)

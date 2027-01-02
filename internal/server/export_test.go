@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"strconv"
 	"time"
 
@@ -66,3 +67,31 @@ func WhereIs(model string, self pool.Status, live []pool.MemberStatus, rtt func(
 	})
 	return v.Where, v.Member, v.WordsPerSecond, v.Beta
 }
+
+// PickWithRoom is the names of the computers asked for a question that needs
+// need tokens, best first.
+func PickWithRoom(model string, need int, self pool.Status, live []pool.MemberStatus) []string {
+	var out []string
+	for _, c := range withRoom(pickCandidates(model, self, live, nil), need, model, self, live) {
+		if c.local {
+			out = append(out, "local")
+		} else {
+			out = append(out, c.member.Name)
+		}
+	}
+	return out
+}
+
+// TokensNeeded is tokensNeeded.
+var TokensNeeded = tokensNeeded
+
+// CodingRoom is codingRoom with m as this computer's models.
+func CodingRoom(m Models, r *http.Request, s pool.Status, model string) pool.Status {
+	return codingRoom(Config{Models: m}, r, s, model)
+}
+
+// SharedLimit is sharedLimit.
+func SharedLimit(cfg Config, size int64) float64 { return sharedLimit(cfg)(size) }
+
+// StandIn is standIn.
+var StandIn = standIn

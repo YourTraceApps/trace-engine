@@ -135,6 +135,47 @@ func (c *Client) Tags(ctx context.Context) ([]Model, error) {
 	return out, nil
 }
 
+// Details is what a model says about its context.
+type Details struct {
+	// ContextLength is the most the model was trained for, 0 if unknown.
+	ContextLength int
+	// BytesPerToken is about the memory each token of context takes, on the
+	// high side: some models keep less. 0 if unknown.
+	BytesPerToken float64
+}
+
+// Show reads a model's details.
+func (c *Client) Show(ctx context.Context, name string) (Details, error) {
+	var v struct {
+		Info map[string]any `json:"model_info"`
+	}
+	if err := c.call(ctx, http.MethodPost, "/api/show", map[string]any{"model": name}, &v); err != nil {
+		return Details{}, err
+	}
+	arch, _ := v.Info["general.architecture"].(string)
+	num := func(key string) float64 {
+		n, _ := v.Info[arch+"."+key].(float64)
+		return n
+	}
+	d := Details{ContextLength: int(num("context_length"))}
+	layers, heads, kv := num("block_count"), num("attention.head_count"), num("attention.head_count_kv")
+	key, value := num("attention.key_length"), num("attention.value_length")
+	if heads > 0 && key == 0 {
+		key = num("embedding_length") / heads
+	}
+	if value == 0 {
+		value = key
+	}
+	if kv > 0 && key > 0 {
+		d.BytesPerToken = layers * kv * (key + value) * 2 // two bytes a number
+	} else {
+		// Some models don't say. 4 KB a layer is what common ones take;
+		// qwen3.5:9b, which doesn't, was measured at 2.9.
+		d.BytesPerToken = layers * 4096
+	}
+	return d, nil
+}
+
 // Ps lists the models in memory.
 func (c *Client) Ps(ctx context.Context) ([]Loaded, error) {
 	var v struct {

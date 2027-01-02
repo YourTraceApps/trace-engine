@@ -119,6 +119,10 @@ ai = OpenAI(base_url=base_url, api_key=key)
 [The kit](kit/README.md) has the button for SwiftUI, and the same steps for
 Python and TypeScript.
 
+**An app with no Connect Trace button?** If it takes an OpenAI-compatible
+address and a key, open **Settings › Connected** and choose **Connect another
+app**. Name the app, then copy the address and key into it.
+
 **Run your own program on all of them.** Build it for WebAssembly, and one build
 runs everywhere, sealed off from your files and the network:
 

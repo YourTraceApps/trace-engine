@@ -122,6 +122,10 @@ public enum Artwork {
         return img
     }
 
+    /// Logos of the apps with Connect Trace built in, for when one isn't in
+    /// the usual places: run from its source, for example.
+    private static let integrated = ["BUA Dive": "bua-dive", "DeepChat": "deepchat", "Row-Bot": "row-bot", "Row-Bot sandbox": "row-bot"]
+
     nonisolated(unsafe) private static var iconCache: [String: NSImage?] = [:]
 
     /// The icon of an installed app with this name, if one can be found.
@@ -131,7 +135,7 @@ public enum Artwork {
         // "Trace Chat · Anna's iPhone" is Trace Chat's icon.
         let name = full.components(separatedBy: " · ").first ?? full
         if let cached = iconCache[name] { return cached }
-        let found = installed(name).map { NSWorkspace.shared.icon(forFile: $0.path) }
+        let found = installed(name).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? integrated[name].flatMap { image("apps/" + $0) }
         iconCache[name] = found
         return found
     }

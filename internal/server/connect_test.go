@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"aigate/internal/ollama"
 	"aigate/internal/server"
@@ -191,5 +193,98 @@ func TestConnectRefusesBrowsersAndBadInput(t *testing.T) {
 	}
 	if rec, v := c.req("POST", "/oauth/token", "application/json", `{"grant_type":"password"}`, nil); rec.Code != 400 || v["error"] != "unsupported_grant_type" {
 		t.Errorf("grant type: %d %v", rec.Code, v)
+	}
+}
+
+// An app with no Connect Trace button gets its key from the person.
+func TestAddAppByHand(t *testing.T) {
+	c := newConnectRig(t)
+	add := func(name string, hdr map[string]string) (*httptest.ResponseRecorder, map[string]any) {
+		body, _ := json.Marshal(map[string]string{"name": name})
+		return c.req("POST", "/admin/apps", "application/json", string(body), hdr)
+	}
+	rec, v := add(" DeepChat ", admin)
+	key, _ := v["key"].(string)
+	if rec.Code != 201 || v["app_name"] != "DeepChat" || v["address"] != "http://127.0.0.1:47631" || !strings.HasPrefix(key, "sk-local-") {
+		t.Fatalf("add: %d %v", rec.Code, v)
+	}
+	withKey := map[string]string{"Authorization": "Bearer " + key}
+	if rec, _ := c.req("GET", "/v1/models", "", "", withKey); rec.Code != 200 {
+		t.Fatalf("with its key: %d", rec.Code)
+	}
+	withKey["Authorization"] = "Bearer sk-local-wrong"
+	if rec, _ := c.req("GET", "/v1/models", "", "", withKey); rec.Code != 401 {
+		t.Fatalf("with a wrong key: %d", rec.Code)
+	}
+	if rec, _ := c.req("GET", "/admin/apps", "", "", admin); strings.Contains(rec.Body.String(), key) {
+		t.Fatal("the list gives the key again")
+	}
+	if rec, _ := add("deepchat", admin); rec.Code != 409 {
+		t.Fatalf("same name: %d", rec.Code)
+	}
+	for _, name := range []string{"", "  ", "a\nb", strings.Repeat("x", 65)} {
+		if rec, _ := add(name, admin); rec.Code != 400 {
+			t.Fatalf("name %q: %d", name, rec.Code)
+		}
+	}
+	if rec, _ := add("Other", nil); rec.Code == 201 {
+		t.Fatal("made a key without the admin secret")
+	}
+	// Removed, the name can be used again.
+	if rec, _ := c.req("POST", "/admin/apps/"+v["id"].(string)+"/revoke", "", "", admin); rec.Code != 200 {
+		t.Fatalf("remove: %d", rec.Code)
+	}
+	if rec, _ := add("DeepChat", admin); rec.Code != 201 {
+		t.Fatalf("add again: %d", rec.Code)
+	}
+}
+
+// An app that hangs up while it waits keeps its old key, and gets its new one
+// when it asks again.
+func TestReconnectAfterHangingUp(t *testing.T) {
+	server.SetTokenWait(5 * time.Second)
+	t.Cleanup(func() { server.SetTokenWait(0) })
+	c := newConnectRig(t)
+	done := make(chan struct{}, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.h.ServeHTTP(w, r)
+		done <- struct{}{}
+	}))
+	t.Cleanup(srv.Close)
+	oldKey, _, _ := c.st.CreateGrant("Ledger")
+	device, user := c.start(t, "Ledger")
+	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {device}}.Encode()
+	ask := func(ctx context.Context) (*http.Response, error) {
+		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/oauth/token", strings.NewReader(form))
+		req.Host = "127.0.0.1:47631"
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		return http.DefaultClient.Do(req)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := ask(ctx); err == nil {
+		t.Fatal("answered before approval")
+	}
+	<-done // the gateway has seen it go
+	if rec, _ := c.req("POST", "/admin/pending/"+user+"/approve", "", "", admin); rec.Code != 200 {
+		t.Fatalf("approve: %d", rec.Code)
+	}
+	if _, err := c.st.Lookup(oldKey); err != nil {
+		t.Fatalf("the old key stopped before the new one arrived: %v", err)
+	}
+	resp, err := ask(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var v map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&v)
+	key, _ := v["access_token"].(string)
+	<-done
+	if _, err := c.st.Lookup(key); err != nil {
+		t.Fatalf("new key: %v (%v)", err, v)
+	}
+	if _, err := c.st.Lookup(oldKey); err == nil {
+		t.Fatal("the old key still works")
 	}
 }

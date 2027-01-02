@@ -107,6 +107,8 @@ public struct ModelsActions {
     public var removeBigger: (BiggerModel) -> Void = { _ in }
     public var useBigger: (BiggerModel) -> Void = { _ in }
     public var openKeyPage: (URL) -> Void = { _ in }
+    /// Chooses how much a model can take in at once, in tokens; 0 is Automatic.
+    public var setRoom: (InstalledModel, Int) -> Void = { _, _ in }
     /// Makes apps use a model on another computer.
     public var useElsewhere: (String) -> Void = { _ in }
     /// Opens Try It. Nil where there is no place for it, as in setup.
@@ -152,6 +154,8 @@ public struct ModelsView: View {
     /// A bigger model waiting for its speed, size and licence to be agreed.
     @State private var biggerAsk: BiggerModel?
     @State private var biggerRemoving: BiggerModel?
+    /// More room than probably fits, waiting to be confirmed.
+    @State private var roomAsk: RoomAsk?
 
     /// What sits at the top in Settings: the AI engine's own state.
     let engine: AnyView?
@@ -188,6 +192,11 @@ public struct ModelsView: View {
                     ForEach(content.installed) { m in localRow(m) }
                 } header: {
                     Text("On this Mac")
+                } footer: {
+                    if content.installed.contains(where: { $0.room != nil }) {
+                        Text("Room is how much a model can take in at once: long messages, files and an app's instructions. More room uses more memory. A thousand tokens is about 750 words.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             elsewhereSection
@@ -235,6 +244,13 @@ public struct ModelsView: View {
             Button("Delete \(m.sizeText)", role: .destructive) { actions.removeBigger(m) }
         } message: { _ in
             Text("It's removed from this Mac. You can download it again later.")
+        }
+        .alert("Use \(InstalledModel.Room.text(roomAsk?.tokens ?? 0))?", isPresented: Binding(
+            get: { roomAsk != nil }, set: { if !$0 { roomAsk = nil } }), presenting: roomAsk) { ask in
+            Button("Use It") { actions.setRoom(ask.model, ask.tokens) }
+            Button("Cancel", role: .cancel) {}
+        } message: { ask in
+            Text("It probably won't fit in this Mac's memory with \(ask.model.name), so answers could be slow.")
         }
         .alert("Runs on your computers together", isPresented: Binding(
             get: { togetherAsk != nil }, set: { if !$0 { togetherAsk = nil } }), presenting: togetherAsk) { ask in
@@ -395,6 +411,7 @@ public struct ModelsView: View {
                     Text(note).font(.caption).foregroundStyle(.secondary)
                 }
                 whereLine(m.name)
+                roomMenu(m)
             }
             Spacer()
             Text(m.sizeText).font(.caption).foregroundStyle(.secondary)
@@ -403,6 +420,44 @@ public struct ModelsView: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
                 .help("Delete \(m.name) from this Mac")
+        }
+    }
+
+    private struct RoomAsk {
+        let model: InstalledModel
+        let tokens: Int
+    }
+
+    /// "Room: Automatic (32,768 tokens)", and the choices.
+    @ViewBuilder private func roomMenu(_ m: InstalledModel) -> some View {
+        if let r = m.room, r.options.isEmpty {
+            Text("Room: \(InstalledModel.Room.text(r.tokens)) while your computers share it")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if let r = m.room {
+            Menu {
+                Picker("Room", selection: Binding(get: { r.chosen }, set: { n in
+                    if r.options.contains(where: { $0.tokens == n && !$0.fits }) {
+                        roomAsk = RoomAsk(model: m, tokens: n)
+                    } else {
+                        actions.setRoom(m, n)
+                    }
+                })) {
+                    Text(r.automaticText).tag(0)
+                    ForEach(r.options) { o in
+                        Text(InstalledModel.Room.text(o.tokens) + (o.fits ? "" : " · may not fit")).tag(o.tokens)
+                    }
+                }
+                .pickerStyle(.inline).labelsHidden()
+            } label: {
+                HStack(spacing: 3) {
+                    Text("Room: " + (r.chosen == 0 ? r.automaticText : InstalledModel.Room.text(r.chosen)))
+                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                }
+                .font(.caption)
+            }
+            .menuStyle(.button).buttonStyle(.plain).controlSize(.small).fixedSize()
+            .foregroundStyle(.secondary)
+            .help("How much \(m.name) can take in at once")
         }
     }
 

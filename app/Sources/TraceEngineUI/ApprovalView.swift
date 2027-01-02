@@ -16,7 +16,7 @@ public struct ApprovalView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
-                icon.frame(width: 56, height: 56)
+                AppIcon(name: request.appName, size: 56).frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("“\(request.appName)” wants to use Trace Engine")
                         .font(.system(size: 15, weight: .semibold))
@@ -69,14 +69,6 @@ public struct ApprovalView: View {
         HStack(spacing: 8) {
             Image(systemName: symbol).foregroundStyle(color).font(.system(size: 12)).frame(width: 16)
             Text(text).font(.system(size: 12.5))
-        }
-    }
-
-    @ViewBuilder private var icon: some View {
-        if let img = Artwork.appIcon(named: request.appName) {
-            Image(nsImage: img).resizable().interpolation(.high)
-        } else {
-            Image(systemName: "app.dashed").font(.system(size: 40, weight: .light)).foregroundStyle(.secondary)
         }
     }
 }

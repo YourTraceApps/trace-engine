@@ -206,6 +206,19 @@ details[data-act="askedBy"][open] summary .muted::after { transform: rotate(90de
 .appicon { width: 28px; height: 28px; flex: none; }
 .row.under { padding-left: 54px; }
 .row select { max-width: 170px; }
+.row .room { margin-top: 4px; }
+.row .room select { max-width: none; padding: 2px 6px; font-size: 12px; }
 .dialog.find { max-width: 520px; }
 .found { margin-top: 12px; height: 270px; overflow-y: auto; }
 .sub.good { color: var(--good); }
+
+/* One AI model run by several computers: a bar cut into the part each holds. */
+.split { margin: 14px 0 4px; }
+.split-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; }
+.split-top span { font-size: 12px; color: var(--dim); }
+.split .shares { height: 12px; gap: 2px; background: none; }
+.split.loading .shares { opacity: .45; }
+.machine .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; }
+.machine.part .state { color: var(--text); font-weight: 600; }
+.machine.p0 { border-color: #2f7bf6; } .machine.p1 { border-color: #f0913a; } .machine.p2 { border-color: #3fb6c6; }
+.machine.p3 { border-color: #8e62d9; } .machine.p4 { border-color: #e0608f; } .machine.p5 { border-color: #4fae5a; }

@@ -35,6 +35,9 @@ const (
 type ModelInfo struct {
 	Name      string `json:"name"`
 	SizeBytes int64  `json:"size_bytes"`
+	// Context is the room the model has there, in tokens. 0 from a member
+	// on 0.4.2 or before.
+	Context int `json:"context,omitempty"`
 }
 
 // Status is what a member says about itself in each heartbeat. It never
@@ -133,6 +136,11 @@ type Hosting struct {
 	Workers  []string `json:"workers,omitempty"`
 	Busy     int      `json:"busy,omitempty"`
 	Draining bool     `json:"draining,omitempty"`
+	// SizeBytes is the model's size, and Shares the part of it each
+	// computer holds: this one first, then Workers in order. Missing from
+	// an older member.
+	SizeBytes int64     `json:"size_bytes,omitempty"`
+	Shares    []float64 `json:"shares,omitempty"`
 }
 
 // Fetching is a background download in progress.

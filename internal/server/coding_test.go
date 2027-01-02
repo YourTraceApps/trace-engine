@@ -125,10 +125,12 @@ func TestCountTokensEstimates(t *testing.T) {
 
 func TestCodingToolGetsCodingContextOnChat(t *testing.T) {
 	c := newCodingRig(t)
-	key, _, _ := c.st.CreateGrant("opencode")
-	c.call("/v1/chat/completions", `{"model":"coder:7b","messages":[]}`, map[string]string{"Authorization": "Bearer " + key})
-	if got := string(c.sent()); !strings.Contains(got, "te-ctx65536") {
-		t.Fatalf("opencode: %s", got)
+	for _, name := range []string{"opencode", "OpenCode", "claude code"} {
+		key, _, _ := c.st.CreateGrant(name)
+		c.call("/v1/chat/completions", `{"model":"coder:7b","messages":[]}`, map[string]string{"Authorization": "Bearer " + key})
+		if got := string(c.sent()); !strings.Contains(got, "te-ctx65536") {
+			t.Fatalf("%s: %s", name, got)
+		}
 	}
 	c.call("/v1/chat/completions", `{"model":"coder:7b","messages":[]}`, map[string]string{"Authorization": "Bearer " + c.key})
 	if got := string(c.sent()); !strings.Contains(got, "te-ctx16384") {

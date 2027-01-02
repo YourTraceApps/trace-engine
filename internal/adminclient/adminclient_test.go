@@ -74,12 +74,19 @@ func TestClientEndToEnd(t *testing.T) {
 		t.Fatalf("models %+v", ms)
 	}
 
-	_, code, _ := flows.Start("Ledger")
+	device, code, _ := flows.Start("Ledger")
 	p, _ := c.Pending(ctx)
 	if len(p) != 1 || p[0].AppName != "Ledger" {
 		t.Fatalf("pending %+v", p)
 	}
 	if err := c.Approve(ctx, code); err != nil {
+		t.Fatal(err)
+	}
+	// It is connected once it has collected its key.
+	if apps, _ := c.Apps(ctx); len(apps) != 0 {
+		t.Fatalf("listed before it has a key: %+v", apps)
+	}
+	if _, _, err := flows.Poll(ctx, device, 0); err != nil {
 		t.Fatal(err)
 	}
 	apps, _ := c.Apps(ctx)

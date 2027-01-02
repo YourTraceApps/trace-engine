@@ -176,11 +176,66 @@ func largestFitting(s pool.Status) (string, int64) {
 	return name, size
 }
 
-// fallbackModel is the model to use when the pool's model in use is on no
-// computer that can answer: this computer's largest installed model, else
-// the largest among awake members that fits the member it is on.
-func fallbackModel(self pool.Status, live []pool.MemberStatus) string {
-	if name, _ := largestModel(self); name != "" {
+// sizeOf is model's size on any of the computers, awake or not, 0 if unknown.
+func sizeOf(model string, self pool.Status, live []pool.MemberStatus) int64 {
+	size := int64(0)
+	look := func(s pool.Status) {
+		for _, m := range s.Models {
+			if validModel(m.Name) && m.Name == model {
+				size = max(size, m.SizeBytes)
+			}
+		}
+	}
+	look(self)
+	for _, ms := range live {
+		look(ms.Status)
+	}
+	return size
+}
+
+// standIn is the one of have to use in place of a model of size bytes: the
+// closest in size, so a small quick model isn't replaced by the slowest one
+// here. When the size isn't known (0) it is the largest within a quarter of
+// memoryGB. What needs over 75% of memoryGB is used only if nothing else is here.
+func standIn(have []pool.ModelInfo, size int64, memoryGB float64) string {
+	most := math.Inf(1)
+	if memoryGB > 0 {
+		most = memoryGB * 0.75e9
+		if size == 0 {
+			most = memoryGB * 0.25e9
+		}
+	}
+	best, small := "", ""
+	var bestSize, smallSize int64
+	closer := func(n int64) bool {
+		if size == 0 {
+			return n > bestSize
+		}
+		off := func(n int64) float64 { return math.Abs(math.Log(float64(max(n, 1)) / float64(size))) }
+		return off(n) < off(bestSize)
+	}
+	for _, m := range have {
+		if !validModel(m.Name) {
+			continue
+		}
+		if small == "" || m.SizeBytes < smallSize {
+			small, smallSize = m.Name, m.SizeBytes
+		}
+		if float64(m.SizeBytes) <= most && (best == "" || closer(m.SizeBytes)) {
+			best, bestSize = m.Name, m.SizeBytes
+		}
+	}
+	if best == "" {
+		return small
+	}
+	return best
+}
+
+// fallbackModel is the model to use when asked is on no computer that can
+// answer: the best stand-in on this computer, else the largest among awake
+// members that fits the member it is on.
+func fallbackModel(asked string, self pool.Status, live []pool.MemberStatus) string {
+	if name := standIn(self.Models, sizeOf(asked, self, live), self.MemoryGB); name != "" {
 		return name
 	}
 	best, bestSize := "", int64(-1)
@@ -394,7 +449,7 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 				return asked, false // today's default: this computer's own choice
 			}
 			// None here and none chosen: one the others can answer with.
-			if target = fallbackModel(self, live); target == "" {
+			if target = fallbackModel("", self, live); target == "" {
 				return asked, false
 			}
 		} else {
@@ -421,33 +476,38 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 			target, combined = m, true
 		}
 	}
-	cands := pickCandidates(target, self, live, rt.sentTo)
+	need := tokensNeeded(body)
+	pick := func() []candidate {
+		return withRoom(pickCandidates(target, self, live, rt.sentTo), need, target, codingRoom(cfg, r, self, target), live)
+	}
+	cands := pick()
 	if len(cands) == 0 && !combined && !hasModel(self, target) {
-		// Only a computer that is asleep has it. Another model can answer
-		// for the one in use meanwhile; else this question waits for it.
+		// Only a computer that is asleep has it. Another model answers
+		// meanwhile; with none, this question waits for it.
 		for _, ms := range live {
 			if !ms.Away || !hasModel(ms.Status, target) {
 				continue
 			}
-			if isInUse && fallbackModel(self, live) != "" {
+			if fallbackModel(target, self, live) != "" {
 				rt.node.WakeSoon(ms.Member)
 			} else if rt.node.WakeWait(ctx, ms.Member, wakeWait) {
 				live = rt.node.Live()
-				cands = pickCandidates(target, self, live, rt.sentTo)
+				cands = pick()
 			}
 			break
 		}
 	}
-	if isInUse && !combined {
-		if len(cands) == 0 {
-			if fb := fallbackModel(self, live); fb != "" {
+	// A model no computer has is an error, unless it is the one in use.
+	if !combined && len(cands) == 0 && (isInUse || sizeOf(target, self, live) > 0) {
+		if fb := fallbackModel(target, self, live); fb != "" {
+			if isInUse {
 				rt.fallb.Store(&fallback{asked: target, using: fb})
-				target = fb
-				cands = pickCandidates(target, self, live, rt.sentTo)
 			}
-		} else if rt.fallb.Load() != nil {
-			rt.fallb.Store(nil)
+			target = fb
+			cands = pick()
 		}
+	} else if isInUse && !combined && rt.fallb.Load() != nil {
+		rt.fallb.Store(nil)
 	}
 	if len(cands) == 0 || cands[0].local {
 		return target, false
@@ -493,12 +553,13 @@ func (rt *router) route(cfg Config, w http.ResponseWriter, r *http.Request, body
 	if ctx.Err() != nil {
 		return "", true
 	}
-	if isInUse && !localHas && !combined {
+	if !localHas && !combined {
 		// Every member that had the model failed before answering and this
-		// computer lacks it: fall back to the largest model here rather
-		// than fail.
-		if fb, _ := largestModel(self); fb != "" {
-			rt.fallb.Store(&fallback{asked: inUse, using: fb})
+		// computer lacks it: another one here answers rather than fail.
+		if fb := standIn(self.Models, sizeOf(target, self, live), self.MemoryGB); fb != "" {
+			if isInUse {
+				rt.fallb.Store(&fallback{asked: inUse, using: fb})
+			}
 			return fb, false
 		}
 	}

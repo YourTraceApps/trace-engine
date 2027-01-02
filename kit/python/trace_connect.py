@@ -14,6 +14,7 @@ No dependencies. Apache-2.0.
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -41,10 +42,13 @@ class ConnectError(Exception):
 
 
 def _port():
+    """The port, if Trace Engine answers there. A crash can leave the file behind."""
     try:
         with open(os.path.join(STATE_DIR, "gateway.json")) as f:
-            return int(json.load(f)["port"])
-    except (OSError, ValueError, KeyError):
+            port = int(json.load(f)["port"])
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            return port
+    except (OSError, OverflowError, ValueError, KeyError, TypeError):
         return None
 
 

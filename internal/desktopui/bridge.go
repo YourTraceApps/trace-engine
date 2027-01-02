@@ -227,6 +227,11 @@ func (b *Bridge) CancelDownload() error {
 	return b.do(func(c context.Context) error { return b.Client.CancelDownload(c) })
 }
 
+// SetRoom chooses a model's room in tokens, 0 for Automatic.
+func (b *Bridge) SetRoom(name string, tokens int) error {
+	return b.do(func(c context.Context) error { return b.Client.SetRoom(c, name, tokens) })
+}
+
 func (b *Bridge) DeleteModel(name string) error {
 	return b.do(func(c context.Context) error { return b.Client.DeleteModel(c, name) })
 }
@@ -259,6 +264,13 @@ func (b *Bridge) DeleteBigger(name string) {
 
 func (b *Bridge) Revoke(id string) error {
 	return b.do(func(c context.Context) error { return b.Client.Revoke(c, id) })
+}
+
+// AddApp makes a key for an app that has no Connect Trace button.
+func (b *Bridge) AddApp(name string) (adminclient.NewApp, error) {
+	c, cancel := ctx()
+	defer cancel()
+	return b.Client.AddApp(c, name)
 }
 
 func (b *Bridge) Approve(code string) error {

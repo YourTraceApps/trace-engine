@@ -82,6 +82,21 @@ func Remove(dir string) error {
 	return err
 }
 
+// RemoveStopped deletes the file a stopped gateway left behind, so apps don't
+// try a port nothing answers on. It waits a moment for process pid to end, and
+// leaves a file that names any other gateway.
+func RemoveStopped(dir string, pid int) error {
+	for end := time.Now().Add(2 * time.Second); alive(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			return fmt.Errorf("process %d is still running", pid)
+		}
+	}
+	if named, err := PID(dir); err != nil || named != pid {
+		return nil
+	}
+	return Remove(dir)
+}
+
 // SecretFile holds the admin secret for this run of the gateway.
 const SecretFile = "admin.secret"
 

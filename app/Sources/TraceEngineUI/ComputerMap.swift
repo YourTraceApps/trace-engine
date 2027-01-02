@@ -32,6 +32,7 @@ public struct ComputerMap: View {
                     if together.freeDiskGB >= 1 { stat(Together.space(together.freeDiskGB), "storage free") }
                 }
             }
+            if let split = together.split { splitBar(split) }
             GeometryReader { g in
                 ZStack(alignment: .topLeading) {
                     lines(width: g.size.width)
@@ -45,6 +46,31 @@ public struct ComputerMap: View {
             .frame(height: height)
         }
         .padding(.vertical, 6)
+    }
+
+    /// The model the computers run together, as one bar cut into the part
+    /// each holds, in the colour its tile has.
+    private func splitBar(_ split: PoolState.Split) -> some View {
+        let total = split.parts.reduce(0) { $0 + $1.gb }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(split.model).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Spacer()
+                Text(together.splitText).font(.caption).foregroundStyle(.secondary)
+            }
+            GeometryReader { g in
+                let room = g.size.width - 2 * CGFloat(split.parts.count - 1)
+                HStack(spacing: 2) {
+                    ForEach(Array(split.parts.enumerated()), id: \.offset) { i, p in
+                        Rectangle().fill(JobPlaces.colours[i % JobPlaces.colours.count])
+                            .opacity(split.ready ? 1 : 0.45)
+                            .frame(width: room * CGFloat(total > 0 ? p.gb / total : 1 / Double(split.parts.count)))
+                    }
+                }
+            }
+            .frame(height: 12).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
@@ -117,7 +143,7 @@ private struct MachineTile: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
                 Image(systemName: computerSymbol(machine.kind)).font(.system(size: 14))
-                    .foregroundStyle(machine.working ? Color.accentColor : .secondary)
+                    .foregroundStyle(machine.working || machine.part != nil ? tint : .secondary)
                 Text(machine.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.primary).lineLimit(1)
                 Spacer(minLength: 0)
                 if let remove {
@@ -133,8 +159,8 @@ private struct MachineTile: View {
             if machine.freeDiskGB >= 1 { Text("\(Together.space(machine.freeDiskGB)) free") }
             Spacer(minLength: 0)
             HStack(spacing: 5) {
-                Circle().fill(machine.working ? Color.accentColor : machine.here && machine.state.hasPrefix("Ready") ? Theme.good : Theme.faint).frame(width: 6, height: 6)
-                Text(machine.doing).lineLimit(1).foregroundStyle(machine.working ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                Circle().fill(machine.working || machine.part != nil ? tint : machine.here && machine.state.hasPrefix("Ready") ? Theme.good : Theme.faint).frame(width: 6, height: 6)
+                Text(machine.doing).lineLimit(1).foregroundStyle(machine.part != nil ? AnyShapeStyle(.primary) : machine.working ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                 if machine.canWake, let wake {
                     Spacer(minLength: 0)
                     Button(machine.didntWake ? "Try Again" : "Wake") { wake(machine) }.controlSize(.small)
@@ -146,10 +172,13 @@ private struct MachineTile: View {
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.bg, in: shape)
-        .overlay(shape.strokeBorder(machine.working ? Color.accentColor : Theme.rule, lineWidth: machine.working ? 1.5 : 1))
+        .overlay(shape.strokeBorder(machine.working || machine.part != nil ? tint : Theme.rule, lineWidth: machine.working || machine.part != nil ? 1.5 : 1))
         .opacity(machine.here ? 1 : 0.6)
         .accessibilityElement(children: .contain)
     }
+
+    /// The colour of its part of the model they run together.
+    private var tint: Color { machine.part.map { JobPlaces.colours[$0 % JobPlaces.colours.count] } ?? .accentColor }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 11, style: .continuous) }
 

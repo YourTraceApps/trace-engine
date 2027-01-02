@@ -96,6 +96,8 @@ func Main() {
 	if alreadyRunning(dir) {
 		if !background {
 			a.openWindow("settings", "")
+		} else if os.Args[1] != "--background" {
+			askTurnOn(dir) // a link, from an app's Connect Trace button
 		}
 		return
 	}
@@ -185,7 +187,18 @@ func (a *app) stopGateway() {
 	a.proc = nil
 	a.mu.Unlock()
 	if p != nil && p.Process != nil {
-		stopProcess(p.Process)
+		stopProcess(a.dir, p.Process)
+	}
+}
+
+// turnOn starts the gateway again if the person had turned Trace Engine off.
+func (a *app) turnOn() {
+	a.mu.Lock()
+	was := a.stopped
+	a.stopped = false
+	a.mu.Unlock()
+	if was && !a.client.Running() {
+		_ = a.startGateway()
 	}
 }
 
@@ -193,6 +206,9 @@ func (a *app) stopGateway() {
 
 func (a *app) loop() {
 	for {
+		if turnOnAsked(a.dir) {
+			a.turnOn()
+		}
 		a.refresh()
 		time.Sleep(time.Second)
 	}
@@ -363,7 +379,7 @@ func (a *app) handle(id string) {
 			a.stopGateway()
 			if pid, err := pidOfRunning(a.dir); err == nil {
 				if p, err := os.FindProcess(pid); err == nil {
-					stopProcess(p)
+					stopProcess(a.dir, p)
 				}
 			}
 		} else if !a.client.Running() {
@@ -449,8 +465,20 @@ func alreadyRunning(dir string) bool {
 
 func markRunning(dir string) {
 	_ = os.MkdirAll(dir, 0o700)
+	turnOnAsked(dir) // one left from before means nothing now
 	_ = os.WriteFile(filepath.Join(dir, trayFile), []byte(fmt.Sprint(os.Getpid())), 0o600)
 }
+
+// turnOnFile is how a second copy, opened by an app's Connect Trace link, asks
+// the one in the tray to turn Trace Engine on.
+const turnOnFile = "turn-on"
+
+func askTurnOn(dir string) {
+	_ = os.WriteFile(filepath.Join(dir, turnOnFile), nil, 0o600)
+}
+
+// turnOnAsked reports whether a copy asked, once for each time.
+func turnOnAsked(dir string) bool { return os.Remove(filepath.Join(dir, turnOnFile)) == nil }
 
 // openWindow starts "traceengine --window view tab" unless that window is
 // already open.
